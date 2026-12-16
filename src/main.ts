@@ -40,5 +40,5 @@ loop.bindVisibility();
 loop.start();
 
 if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
-  (window as unknown as { __game: unknown }).__game = { renderer, loop, setQuality };
+  (window as unknown as { __game: unknown }).__game = { renderer, loop, setQuality, test };
 }

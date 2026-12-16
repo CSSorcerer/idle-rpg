@@ -3,17 +3,20 @@
  * Görev 3'te (ortam temeli) kaldırılacak.
  */
 import {
-  BoxGeometry,
   Color,
   DirectionalLight,
   Fog,
+  Group,
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
+  type Object3D,
 } from 'three';
+import { ENEMY_GRAVE_SOLDIER, HERO_KNIGHT } from '../data/characters';
+import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
 
 export interface TestScene {
   scene: Scene;
@@ -29,18 +32,18 @@ export function createTestScene(): TestScene {
   scene.fog = new Fog(bg, 12, 40);
 
   const camera = new PerspectiveCamera(50, 1, 0.1, 100);
-  camera.position.set(5, 4, 7);
-  camera.lookAt(0, 0.5, 0);
+  camera.position.set(0, 1.6, 6.2);
+  camera.lookAt(0, 1.0, 0);
 
   scene.add(new HemisphereLight(0x8a84b8, 0x2a2018, 0.6));
 
   const sun = new DirectionalLight(0xffe2c0, 2.2);
   sun.position.set(6, 10, 4);
   const sc = sun.shadow.camera;
-  sc.left = -6;
-  sc.right = 6;
-  sc.top = 6;
-  sc.bottom = -6;
+  sc.left = -4;
+  sc.right = 4;
+  sc.top = 4;
+  sc.bottom = -4;
   sc.near = 1;
   sc.far = 30;
   sun.shadow.bias = -0.0005;
@@ -54,22 +57,30 @@ export function createTestScene(): TestScene {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const cube = new Mesh(
-    new BoxGeometry(1, 1, 1),
-    new MeshStandardMaterial({ color: 0x9b2b2b, roughness: 0.5, metalness: 0.2 }),
-  );
-  cube.position.y = 1;
-  cube.castShadow = true;
-  scene.add(cube);
+  // Görev 2: prosedürel humanoidler (kahraman + 2 düşman varyasyonu). Döner tabla.
+  const chars: Object3D[] = [];
+  const hero = createHumanoid(HERO_KNIGHT);
+  chars.push(hero);
+  for (const [i, seed] of [1, 2].entries()) {
+    const e = createHumanoid(ENEMY_GRAVE_SOLDIER, seed);
+    e.position.set(i === 0 ? -1.6 : 1.6, 0, -0.6);
+    chars.push(e);
+  }
+  const turntable = new Group();
+  for (const c of chars) turntable.add(c);
+  scene.add(turntable);
+  const spin = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('spin');
+  const fixedYaw = spin === null ? null : Number(spin);
+  let yaw = 0;
 
   return {
     scene,
     camera,
     sun,
     update(frameMs: number): void {
-      const k = frameMs * 0.001;
-      cube.rotation.y += 0.8 * k;
-      cube.rotation.x += 0.4 * k;
+      if (fixedYaw !== null && Number.isFinite(fixedYaw)) yaw = fixedYaw;
+      else yaw += 0.35 * frameMs * 0.001;
+      for (const c of chars) c.rotation.y = yaw;
     },
   };
 }

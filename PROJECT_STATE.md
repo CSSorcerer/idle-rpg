@@ -4,7 +4,7 @@ _Son güncelleme: 2026-12-16 · Oturum 0 (planlama)_
 
 ## Mevcut durum
 - Kod yok. Sadece mimari, klasör yapısı (boş `.gitkeep`) ve hafıza dosyaları.
-- Aktif dal: `claude/architecture-plan`.
+- Ana dal: `main`. Çalışma dalları: `claude/...` → PR ile `main`e.
 
 ## Tamamlanan
 - [x] Teknik mimari (TECHNICAL_DECISIONS.md)
@@ -34,7 +34,7 @@ _Son güncelleme: 2026-12-16 · Oturum 0 (planlama)_
 
 ## Bilinen sorunlar / Kararı bekleyenler
 - Test yayını için GitHub Pages mı (özel depoda ücretli plan gerekir) Netlify/Cloudflare mı? → Faz 1'de karar.
-- Uzak depo boştu; ilk commit `claude/architecture-plan` dalında. Varsayılan dal (`main`) oluşturulması gerekiyor.
+- `main` dalı oluşturuldu. GitHub varsayılan dalı hâlâ `claude/architecture-plan`; kullanıcı Settings → Branches üzerinden `main` yapmalı.
 
 ## Test sonuçları
 - Henüz kod yok.

@@ -23,7 +23,7 @@ _Son güncelleme: 2026-12-16 · Oturum 1 (Görev 1 + Görev 2)_
 - [x] Mobil performans riskleri (aşağıda)
 - [x] Karar değişikliği: tüm modeller/animasyonlar Three.js koduyla üretilecek (TD-16)
 - [x] Görev 1: proje iskeleti, oyun döngüsü, renderer, kalite ön ayarları, stats paneli, birim + duman testi, CI workflow
-- [~] Görev 2: prosedürel humanoid üreteci çalışıyor ve test edildi; görsel kalite **kullanıcı onayı bekliyor** (ART_ASSETS: `geçici-kalite`)
+- [x] Görev 2: prosedürel humanoid üreteci; görünüm kullanıcı tarafından onaylandı (2026-12-16, ART_ASSETS: `nihai`)
 
 ## Mobil performans riskleri
 | Risk | Etki | Önlem |

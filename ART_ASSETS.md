@@ -41,7 +41,7 @@ Parçacıklar (instanced quad + shader), büyü halkaları, kılıç izi (trail)
 | Üreteç | Ne üretir | Durum |
 |---|---|---|
 | `procgen/humanoid/HumanoidGenerator` | Humanoid: 19 kemikli iskelet + tek SkinnedMesh (body/metal/rune grupları, ≤3 draw call), seed varyasyonu, önbellek + `SkeletonUtils.clone` | `test` |
-| `procgen/humanoid/parts` → kahraman (`hero_knight`) | Büyük kask (parlayan vizör), dikenli katmanlı omuzluk, göğüslük + rün taşı, kemer, uyluk plakaları, eldiven, çizme, büyük kılıç (rün oluğu). ~7.5k tris | `geçici-kalite` (onay bekliyor) |
-| `procgen/humanoid/parts` → düşman (`grave_soldier`) | Kafatası başlı (parlayan gözler), kukuleta + yaka, küçük omuzluk, eldiven, balta. variance 0.06. ~4.1k tris | `geçici-kalite` (onay bekliyor) |
+| `procgen/humanoid/parts` → kahraman (`hero_knight`) | Büyük kask (parlayan vizör), dikenli katmanlı omuzluk, göğüslük + rün taşı, kemer, uyluk plakaları, eldiven, çizme, büyük kılıç (rün oluğu). ~7.5k tris | `nihai` (kullanıcı onayı 2026-12-16) |
+| `procgen/humanoid/parts` → düşman (`grave_soldier`) | Kafatası başlı (parlayan gözler), kukuleta + yaka, küçük omuzluk, eldiven, balta. variance 0.06. ~4.1k tris | `nihai` (kullanıcı onayı 2026-12-16) |
 
 Durum değerleri: `test` · `geçici-kalite` · `nihai`.

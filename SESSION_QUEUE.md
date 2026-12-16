@@ -11,7 +11,7 @@
 
 **Kapsam:** `src/procgen/anim/` içinde humanoid klipleri (`Idle`, `Run`, `Attack1`, `Hit`, `Death`) `QuaternionKeyframeTrack` ile, anahtar pozlar veri olarak; kemik adları `procgen/humanoid/skeleton.ts` BONE_NAMES. `src/entities/AnimationController.ts`: AnimationMixer sarmalayıcı, crossfade, tek seferlik klip bitince geri dönüş. Klipler tüm humanoidlerde paylaşılır. Test sahnesinde karakterler farklı klip oynatsın; ekran görüntüsü/GIF yerine birkaç kare. Birim test: klip süreleri, track adlarının iskelette var olması.
 
-**Ön koşul (kullanıcı):** Görev 2 karakter görünümü onayı (PROJECT_STATE). Pages ayarları (depo açık + Pages kaynağı Actions + varsayılan dal `main`) kullanıcıda bekliyor.
+**Not:** Pages ayarları (depo açık + Pages kaynağı Actions + varsayılan dal `main`) kullanıcıda bekliyor.
 
 ---
 

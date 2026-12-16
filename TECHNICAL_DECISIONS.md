@@ -30,7 +30,8 @@ src/
   core/              GameLoop (sabit adımlı sim + değişken render), EventBus, RNG (seed'li), Time
   sim/               Three.js'siz oyun mantığı: stats, combat, loot, progression, offline, economy
   render/            Renderer, SceneManager, CameraRig, Lighting, QualitySettings, PostFX
-  assets/            AssetManager (GLTF/Draco/Meshopt/KTX2 yükleme, önbellek, referans sayımı)
+  procgen/           Prosedürel üreteçler: iskelet, karakter, zırh, silah, ortam, doku, animasyon klipleri
+  assets/            AssetManager (üretilen geometri/malzeme önbelleği, referans sayımı, dispose)
   entities/          CharacterView, AnimationController (AnimationMixer sarmalayıcı)
   vfx/               ParticlePool, DamageNumbers, RarityFX, skill efektleri
   world/             Zone yükleyici, ortam kurulumu (instanced dekor)
@@ -39,8 +40,8 @@ src/
   audio/             Howler sarmalayıcı (sfx/müzik kanalları)
   data/              items, enemies, zones, skills, economy tabloları (TS, tipli)
   debug/             FPS/draw-call paneli, hile menüsü (sadece dev)
-public/assets/       models/ animations/ textures/ audio/  (optimize edilmiş çıktı)
-tools/               varlık optimizasyon scriptleri (gltf-transform)
+public/assets/       audio/ (modeller kodla üretildiği için model dosyası yok)
+tools/               yardımcı scriptler
 tests/               vitest birim testleri (özellikle sim/)
 ```
 
@@ -52,8 +53,8 @@ tests/               vitest birim testleri (özellikle sim/)
 - **TD-04 UI = DOM overlay (Preact + @preact/signals).** Gerekçe: metin kalitesi, erişilebilirlik, hızlı iterasyon, küçük boyut (~4 KB). 3D içinde UI yok. Hasar sayıları istisna (TD-09).
 - **TD-05 Kayıt = IndexedDB (idb-keyval benzeri ince sarmalayıcı).** Tek `save` anahtarı, JSON, `version` alanı, sıralı migration fonksiyonları. Otomatik kayıt 30 sn + `visibilitychange`/`pagehide`.
 - **TD-06 Çevrimdışı ödül = analitik hesap**, savaş simülasyonu değil: `ödül = öldürme_hızı(mevcut_güç, mevcut_aşama) × süre`, üst sınır 12 saat (üyelikle 24). Saat geri alma koruması: son kayıt zamanından küçük `now` → 0 ödül.
-- **TD-07 Varlık formatı.** GLB; geometri Meshopt (veya Draco) sıkıştırmalı; doku KTX2 (Basis UASTC/ETC1S). Optimizasyon `tools/` altında `@gltf-transform/cli` ile.
-- **TD-08 Karakter paylaşımı.** Aynı düşman türü için tek yükleme, `SkeletonUtils.clone` ile kopya; animasyon clip'leri paylaşılır. Ekran dışı/uzak karakterlerin mixer'ı düşük frekansta güncellenir.
+- **TD-07 Varlık formatı.** ~~GLB + Meshopt + KTX2~~ → değiştirildi → TD-16.
+- **TD-08 Karakter paylaşımı.** Aynı düşman türü için tek üretim, `SkeletonUtils.clone` ile kopya; animasyon clip'leri paylaşılır. Ekran dışı/uzak karakterlerin mixer'ı düşük frekansta güncellenir.
 - **TD-09 Hasar sayıları.** Havuzlanmış sprite'lar (tek doku atlası, InstancedMesh veya Points) — DOM değil (çok sayıda eleman reflow maliyeti).
 - **TD-10 Kalite seviyeleri.** `low / medium / high`: pixelRatio (1.0 / 1.25 / min(dpr,2)), gölge (kapalı veya blob / 1024 tek directional / 2048), post-fx (yok / yok / bloom), parçacık bütçesi (%40 / %70 / %100). İlk açılışta GPU/FPS ölçümüyle otomatik seçim, ayarlardan değiştirilebilir.
 - **TD-11 Android paketleme = Capacitor** (WebView, WebGL2). Faz sonunda. Reklam/satın alma Capacitor eklentileriyle; o zamana kadar mock servis arayüzleri.
@@ -61,6 +62,7 @@ tests/               vitest birim testleri (özellikle sim/)
 - **TD-13 Erişilebilir test yayını.** Kullanıcı telefondan geliştirdiği için her build'in bir URL'de oynanabilmesi gerekir: GitHub Pages (Actions). Not: özel depoda Pages ücretli plan ister; değilse Netlify/Cloudflare Pages. → Faz 1'de karar.
 - **TD-14 RNG.** Seed'li PRNG (mulberry32); ganimet ve kritikler test edilebilir.
 - **TD-15 Sayılar.** İlk sürümde `number` yeterli (2^53). Idle büyümesi aşarsa `break_infinity.js`'e geçiş için sim'de sayı işlemleri tek modülde toplanır.
+- **TD-16 Prosedürel varlıklar.** Modeller, iskeletler, animasyon klipleri, dokular ve efektler Three.js koduyla `src/procgen/` içinde üretilir (detay: ART_ASSETS.md). Karakter = kodla kurulmuş `Bone` hiyerarşisi + birleşik `SkinnedMesh`; animasyon = kodda tanımlı `AnimationClip`, `AnimationMixer` ile oynatılır. Üretim deterministik (seed) ve önbellekli. `CharacterView` kaynaktan bağımsız; gerekirse ileride GLB takılabilir.
 
 ## 4. Bütçeler (orta segment Android hedefi)
 
@@ -69,9 +71,11 @@ tests/               vitest birim testleri (özellikle sim/)
 | Draw call | < 120 (high), < 80 (low) |
 | Sahnedeki üçgen | < 300k |
 | Aynı anda skinned karakter | ≤ 10 (1 kahraman + 8 düşman + boss) |
-| Kahraman | 8–15k tris, 1×1024² doku seti |
-| Normal düşman | 2–6k tris, 512² |
-| Boss | 20–35k tris, 2048² (low'da 1024²) |
+| Kahraman | 5–12k tris, 1–3 draw call |
+| Normal düşman | 1.5–5k tris, 1–2 draw call |
+| Boss | 15–30k tris |
+| Prosedürel doku | ≤ 512², bölge başına bir kez üretilir |
+| Karakter üretim süresi | < 50 ms (yükleme ekranında) |
 | İlk yükleme (JS) | < 1.5 MB gzip |
-| Bölge başına varlık | < 15 MB |
+| Bölge başına varlık (ses dahil) | < 5 MB |
 | Bellek (JS heap + GPU) | < 400 MB |

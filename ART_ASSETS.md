@@ -1,42 +1,45 @@
-# ART_ASSETS.md — 3D Varlık ve Animasyon Planı
+# ART_ASSETS.md — Prosedürel 3D Varlık ve Animasyon Planı
 
-## 1. Gerçekçi durum
-"Gerçekçi fantastik zırh" kalitesi ücretsiz CC0 paketlerle tam karşılanmaz (çoğu stilize/low-poly). Strateji üç katmanlı:
-1. **Faz 2–11 (geliştirme):** CC0 rig'li, animasyonlu paketler → oyun mantığı ve pipeline'ı gerçek iskeletli modellerle kurulur. Bunlar **placeholder** sayılır.
-2. **Görsel geçiş (Faz 12–15):** kahraman ve boss'lar için AI üretim + Mixamo rig + Blender düzenleme veya lisansı uygun ücretli paketler.
-3. Tüm modeller aynı **humanoid iskelet adlandırmasına** (Mixamo uyumlu) bağlanır → animasyonlar modeller arasında paylaşılır, model değişince kod değişmez.
+## 1. Karar (TD-16)
+Bütün modeller, animasyonlar, dokular ve efektler **Three.js koduyla** üretilir. Dış model dosyası (GLB, Mixamo, AI) kullanılmaz.
+Kazanç: lisans sorunu yok, indirme boyutu çok küçük, sınırsız varyasyon (renk, zırh, boyut), tamamen kod kontrolünde.
+Risk: kalite tavanı el yapımı modellerden düşüktür. Bunu stilize-karanlık sanat yönü, iyi ışık, malzeme ve efektlerle kapatırız.
+Ayrıca `CharacterView` arayüzü kaynaktan bağımsız tutulur; ileride gerekirse bir GLB yine takılabilir.
 
-## 2. Kaynaklar
-| Kaynak | Ne için | Lisans notu |
+## 2. Sanat yönü
+- Stilize ama ağır: abartılı omuzluklar, büyük silahlar, keskin siluet. Gerçekçilik değil, okunabilirlik.
+- Palet: kül grisi, kan kırmızısı, soğuk mavi sis, altın ve rün parıltısı.
+- Malzeme: `MeshStandardMaterial`; metal/pürüzlülük değerleriyle zırh hissi, emissive rünler.
+- Karakterler kameradan ~8–12 m uzakta görünür: detay siluette olmalı, küçük yüzey detayında değil.
+
+## 3. Karakter üretimi (`src/procgen/`)
+1. **İskelet:** Kodla `Bone` hiyerarşisi oluşturulur (standart humanoid: hips, spine, chest, neck, head, shoulder/arm/forearm/hand L-R, thigh/shin/foot L-R). Canavarlar için ayrı iskelet şablonları (dört ayaklı, uçan, dev).
+2. **Gövde:** Her kemiğe parça geometri (Capsule, Lathe, Extrude, kırpılmış Sphere). Parçalar `mergeGeometries` ile **tek `SkinnedMesh`**'te birleşir; her vertex kendi kemiğine %100 ağırlıkla bağlanır (eklemlerde yumuşak geçiş için 2 kemik karışımı). Hedef: karakter başına 1–3 draw call.
+3. **Zırh/ekipman:** Modüler parçalar (kask, omuzluk, göğüslük, eldiven, bot, silah) üreteç fonksiyonlarıyla yapılır; nadirlik ve seviyeye göre şekil, renk ve süs değişir. Giyilen ekipman modelde görünür.
+4. **Varyasyon:** Seed'li RNG ile oran, renk ve parça seçimi → aynı tür düşmanlar hafif farklı görünür.
+5. **Önbellek:** Aynı tanım için geometri ve malzeme bir kez üretilir, kopyalar paylaşır (`SkeletonUtils.clone`).
+
+## 4. Animasyon
+- Klipler kodda `AnimationClip` + `QuaternionKeyframeTrack`/`VectorKeyframeTrack` olarak tanımlanır (anahtar pozlar veri olarak). Oynatma **AnimationMixer** ile, crossfade dahil.
+- Zorunlu klipler: `Idle`, `Walk`, `Run`, `Attack1`, `Attack2`, `Skill1..3`, `Hit`, `Death`; boss için `Roar`, `PhaseChange`.
+- Canlılık katmanı: nefes alma, ağırlık kayması, vuruşta geri tepme gibi küçük prosedürel eklemeler mixer'ın üstüne uygulanır.
+- Pozlar insan iskeleti için bir kez yazılır; tüm humanoid karakterler aynı klipleri paylaşır.
+
+## 5. Ortam
+- Zemin, kaya, ağaç, mezar taşı, sütun, meşale gibi parçalar üreteçle yapılır ve `InstancedMesh` ile çoğaltılır.
+- Dokular: canvas veya shader ile prosedürel gürültü (taş, toprak, kabuk, metal). Boyut ≤ 512², bölge yüklenirken bir kez üretilir.
+- Atmosfer: sis, ışık hüzmeleri, ateşböcekleri, kül parçacıkları, gökyüzü shader'ı.
+
+## 6. Efektler
+Parçacıklar (instanced quad + shader), büyü halkaları, kılıç izi (trail), nadirlik auraları, ışık sütunu, Mythic için dissolve/rün shader'ı.
+
+## 7. Kalite kontrol
+- Her yeni üretilen model için Playwright ekran görüntüsü alınır; kullanıcı onayıyla `geçici-kalite` → `nihai` olur.
+- Bütçeler: TECHNICAL_DECISIONS §4.
+
+## 8. Varlık kaydı
+| Üreteç | Ne üretir | Durum |
 |---|---|---|
-| KayKit (Kay Lousberg) – Adventurers, Skeletons | erken kahraman/iskelet düşmanlar, animasyonlu | CC0 |
-| Quaternius – Ultimate Monsters, Modular Characters, Animated Characters | düşmanlar, animasyon seti | CC0 |
-| Kenney / Quaternius doğa & zindan kitleri | ortam dekoru | CC0 |
-| Poly Haven | PBR dokular, HDRI | CC0 |
-| Mixamo | rig + animasyon (idle, run, attack, hit, death) | Oyun içinde kullanım serbest; ham dosyalar yeniden dağıtılamaz |
-| Meshy / Tripo / Rodin (AI) | boss ve kahraman zırh konsepti → mesh | Hizmetin ticari lisans şartları üretim anında kontrol edilecek |
-| Sketchfab (CC-BY / satın alınan) | özel parçalar | Her biri için atıf/lisans burada kaydedilir |
+| _(henüz yok)_ | | |
 
-> Kural: lisansı belirsiz varlık depoya girmez.
-
-## 3. Pipeline
-1. Kaynak → `art-src/` (git dışı veya LFS; ham dosyalar).
-2. Blender: ölçek (1 birim = 1 m), +Y yukarı, origin ayak altı; decimate (bütçe: TECHNICAL_DECISIONS §4); doku atlası, max 1024².
-3. Mixamo: rig yoksa otomatik rig; animasyonları "in place" indir; Blender'da tek GLB'ye NLA clip olarak birleştir veya ayrı animasyon GLB'si.
-4. `tools/optimize.sh` (gltf-transform): `dedup → prune → resample → meshopt → ktx2 (etc1s renk / uastc normal)`.
-5. Çıktı → `public/assets/models/<kategori>/<ad>.glb`, bu tabloya kayıt.
-
-## 4. Zorunlu animasyon clip adları
-`Idle`, `Walk`, `Run`, `Attack1`, `Attack2`, `Skill1..3`, `Hit`, `Death`, (boss: `Roar`, `PhaseChange`).
-Eksik clip olursa AnimationController en yakına düşer (ör. Attack2 → Attack1) ve konsola uyarı yazar.
-
-## 5. Kod ile üretilecekler
-- Parçacık/büyü efektleri (shader + instanced quad), nadirlik auraları, ışık sütunları, yer dekalleri, sis, ateşböcekleri.
-- Basit ortam parçaları (zemin, kaya kümeleri) instanced; karakterler kodla üretilmez.
-
-## 6. Varlık kaydı
-| Dosya | Kaynak | Lisans | Durum |
-|---|---|---|---|
-| _(henüz yok)_ | | | |
-
-Durum değerleri: `placeholder` · `geçici-kalite` · `nihai`.
+Durum değerleri: `test` · `geçici-kalite` · `nihai`.

@@ -13,6 +13,7 @@ _Son güncelleme: 2026-12-16 · Oturum 0 (planlama)_
 - [x] Yol haritası + v0.1 kapsamı (ROADMAP.md)
 - [x] Varlık/animasyon temin planı (ART_ASSETS.md)
 - [x] Mobil performans riskleri (aşağıda)
+- [x] Karar değişikliği: tüm modeller/animasyonlar Three.js koduyla üretilecek (TD-16)
 
 ## Mobil performans riskleri
 | Risk | Etki | Önlem |
@@ -23,7 +24,9 @@ _Son güncelleme: 2026-12-16 · Oturum 0 (planlama)_
 | Draw call | CPU darboğazı | Dekor için InstancedMesh, doku atlası, malzeme paylaşımı, birleşik statik geometri |
 | Parçacık/hasar sayısı | Draw call + GC | Havuz, tek atlas, instanced; DOM kullanılmaz |
 | Post-processing | Ek render pass | Sadece high'da bloom; low/medium'da yok |
-| Doku belleği | WebView çökmesi | KTX2, max 1024² (boss 2048²), bölge geçişinde dispose |
+| Doku belleği | WebView çökmesi | Prosedürel dokular ≤512², bölge geçişinde dispose |
+| Prosedürel üretim süresi | Açılışta/bölge geçişinde takılma | Yükleme ekranında üret, önbellekle, gerekirse parça parça (frame başına bütçe) |
+| Prosedürel model kalitesi | Görsel hedefin altında kalma | Güçlü siluet, ışık/malzeme/efekt ağırlıklı sanat yönü, her model için ekran görüntüsü onayı |
 | GC duraksamaları | Takılma | Döngüde tahsis yok, nesne havuzları |
 | Termal kısma | Uzun oturumda FPS düşüşü | 30 FPS kilit seçeneği, idle'da arka planda render durdurma |
 | Shader derleme takılması | İlk efektte donma | Yükleme ekranında `renderer.compile()` ile ön derleme |

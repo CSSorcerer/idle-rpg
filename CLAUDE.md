@@ -12,14 +12,15 @@ Proje: Dark Fantasy 3D Idle RPG (Three.js + TypeScript + Vite, Android hedefli, 
 - Akış: analiz → dokunulacak dosyalar → kod → `npm run build` + `npm test` → düzelt → md güncelle → kısa rapor.
 - Çıktıyı kısa tut. Büyük dosyaları ekrana basma; `sed -n`/`grep` ile parça oku.
 - Çalışmayan/test edilmemiş özelliği "tamamlandı" yazma. PROJECT_STATE.md'de durumu dürüstçe işaretle.
-- Placeholder varlıkları nihai grafik olarak sunma; ART_ASSETS.md'de "placeholder" olarak işaretle.
+- Modeller, animasyonlar, dokular ve efektler Three.js koduyla `src/procgen/` içinde üretilir (TD-16). Dış model dosyası yok.
+- Yeni üreteci ekran görüntüsüyle kontrol et; kullanıcı onaylamadan "nihai" deme.
 
 ## Mimari kuralları (detay: TECHNICAL_DECISIONS.md)
 - `src/sim/` **Three.js import etmez**. Saf TS, deterministik, birim testli. Çevrimdışı hesap da buradaki formülleri kullanır.
 - Render katmanı sim'i okur, sim'e yazmaz. İletişim `core/EventBus` üzerinden.
 - Oyun içeriği (eşya, düşman, bölge, yetenek) `src/data/` altında veri olarak; kodda sabit sayı gömme.
 - Update döngüsünde `new Vector3()` vb. tahsis yok; modül düzeyinde geçici nesneler kullan.
-- Her yeni varlık ART_ASSETS.md'ye lisansıyla eklenir.
+- Her yeni üreteç ART_ASSETS.md tablosuna eklenir.
 
 ## Oturum sonu (zorunlu)
 - `PROJECT_STATE.md` güncelle (yapılan, test sonucu, bilinen sorunlar).

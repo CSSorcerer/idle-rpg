@@ -8,12 +8,14 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 |---|---|---|
 | 0 | Mimari, klasör yapısı, hafıza dosyaları | ✅ |
 | 1 | Vite+TS+Three iskeleti, GameLoop, renderer, resize, FPS/draw-call paneli, kalite ayarı, test kurulumu, web'de yayın (Pages) | ⬜ |
-| 2 | AssetManager (GLTF+Meshopt+KTX2), ilk CC0 animasyonlu karakter, AnimationController (idle/run/attack/hit/die, crossfade) | ⬜ |
+| 2 | Prosedürel humanoid: kodla iskelet + birleşik SkinnedMesh + temel zırh parçaları, önbellek | ⬜ |
+| 2b | Kodda animasyon klipleri (Idle/Run/Attack/Hit/Death) + AnimationController (crossfade) | ⬜ |
 | 3 | Ortam temeli: arena zemin, ışık, gölge, sis, kamera rig'i (hafif takip + sarsıntı) | ⬜ |
 
 ## Milestone B — Oynanabilir çekirdek (v0.1 "First Playable")
 | # | Görev | Durum |
 |---|---|---|
+| 3b | Prosedürel düşman üreteçleri (iskelet, kurt/canavar iskeleti) + seed varyasyonu | ⬜ |
 | 4 | Sim: stat, hasar formülü, kritik, otomatik saldırı, dalga/aşama (birim testli, render yok) | ⬜ |
 | 5 | Savaş sunumu: düşman spawn/havuz, hedefleme, animasyon senkronu, hasar sayıları, ölüm | ⬜ |
 | 6 | Ganimet + envanter + 5 ekipman yuvası + 6 nadirlik + CP hesabı (sim + test) | ⬜ |
@@ -27,8 +29,8 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 ## Milestone C — İçerik ve kalite (v0.2 Alpha)
 | # | Görev | Durum |
 |---|---|---|
-| 12 | Zindan bölgesi + varlık paketi | ⬜ |
-| 13 | Boss arenası + büyük çok fazlı boss | ⬜ |
+| 12 | Zindan bölgesi + prosedürel ortam parçaları | ⬜ |
+| 13 | Boss arenası + prosedürel büyük boss (özel iskelet) + çok fazlı savaş | ⬜ |
 | 14 | Nadirlik VFX (aura, ışık sütunu, Mythic shader) | ⬜ |
 | 15 | Görsel geçiş: post-fx (high), ışık/ortam düzenlemesi, kamera sinematikleri | ⬜ |
 | 16 | Ses: Howler, müzik + sfx | ⬜ |

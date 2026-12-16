@@ -25,10 +25,11 @@
 - Playwright headless ile sayfa açılıyor, konsolda hata yok, ekran görüntüsünde sahne + panel görünüyor.
 - Kalite seviyesi değiştirince pixelRatio/gölge değişiyor.
 
-**Dokunulmayacak:** sim/, assets/, ui/ ekranları (sonraki görevler).
+**Dokunulmayacak:** sim/, procgen/, assets/, ui/ ekranları (sonraki görevler).
 
 ---
 
 ## Sonraki (özet)
-- Görev 2: AssetManager + ilk CC0 animasyonlu karakter + AnimationController (ROADMAP #2).
+- Görev 2: Prosedürel humanoid karakter (kodla iskelet + SkinnedMesh + zırh parçaları) (ROADMAP #2).
+- Görev 2b: Kodda animasyon klipleri + AnimationController (ROADMAP #2b).
 - Görev 3: Ortam temeli + kamera rig'i (ROADMAP #3).

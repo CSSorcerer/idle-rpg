@@ -14,7 +14,7 @@ import {
   SkinnedMesh,
   Vector3,
   type Material,
-  type Object3D,
+  Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -22,7 +22,7 @@ import { hashSeed, mulberry32, type Rng } from '../../core/rng';
 import { normalize, setDetail } from '../geom';
 import { getMaterial } from '../materials';
 import { buildArmor, buildBody, type MaterialSlot, type Part } from './parts';
-import { BONE_NAMES, boneIndex, buildBones, computeJoints, type Proportions } from './skeleton';
+import { BONE_NAMES, RIG_NAME, boneIndex, buildBones, computeJoints, type Proportions } from './skeleton';
 import type { HumanoidDef } from './types';
 
 export const SLOT_ORDER: readonly MaterialSlot[] = ['body', 'metal', 'rune'];
@@ -144,7 +144,12 @@ export function buildHumanoid(def: HumanoidDef, seed: number): HumanoidTemplate 
   const mesh = new SkinnedMesh(geometry, materials);
   mesh.name = `${def.id}_mesh`;
   mesh.castShadow = true;
-  mesh.add(bones[0] as Bone);
+  // Kök kemik "rig" düğümünün altında: klipler rig'i dinlenmeye göre (oranlardan bağımsız)
+  // taşıyıp döndürebilir (koşu zıplaması, ölümde yere düşme).
+  const rig = new Object3D();
+  rig.name = RIG_NAME;
+  mesh.add(rig);
+  rig.add(bones[0] as Bone);
   mesh.updateMatrixWorld(true);
   mesh.bind(new Skeleton(bones));
 

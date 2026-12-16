@@ -32,6 +32,14 @@ const outDir = process.argv[3] ?? '.';
     results[q] = await read();
   }
   await page.screenshot({ path: `${outDir}/smoke-high.png` });
+
+  // Savaş sunumu (Görev 5): sim olayları görünüme ulaşıyor mu?
+  await page.waitForFunction(() => window.__game.combat.counters.hits > 3, null, { timeout: 15000 });
+  const combat = await page.evaluate(() => {
+    const g = window.__game;
+    return { hits: g.combat.counters.hits, views: g.view.inUse, pool: g.view.pool.length, numbers: g.view.numbers.pool.active };
+  });
+  results.combat = combat;
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
@@ -42,7 +50,9 @@ const outDir = process.argv[3] ?? '.';
     results.medium.shadow === true &&
     results.low.pr === 1 &&
     results.high.pr === 2 &&
-    results.medium.pr === 1.25;
+    results.medium.pr === 1.25 &&
+    combat.hits > 3 &&
+    combat.pool > 0;
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAIL');
   process.exit(ok ? 0 : 1);
 })();

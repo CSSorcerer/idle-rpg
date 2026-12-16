@@ -1,6 +1,4 @@
 /** Arena (ortam) tanımları. Renkler sRGB hex, mesafeler metre, açılar derece. */
-import type { EnemyId } from './enemies';
-
 export interface GroundTextureDef {
   /** Doku kenarı (px), ≤512 (ART_ASSETS §5). */
   size: number;
@@ -57,10 +55,11 @@ export interface ArenaDef {
     rocks: { count: number; ringMin: number; ringMax: number; scaleMin: number; scaleMax: number; color: number };
     pillars: { count: number; ring: number; height: number; radius: number; color: number };
   };
-  /** Savaş düzeni: kahraman konumu ve düşman konumları (x, z). Kahraman +Z'ye değil, düşmanlara bakar. */
+  /**
+   * Savaş düzeni: kahraman konumu ve düşman yuvaları (x, z). Yuva i = sim `combat:spawn.slot` (0 = öndeki,
+   * kahramanın ilk hedefi). En az `WAVE_RULES.maxEnemies` yuva. Kahraman hedefine döner.
+   */
   layout: { hero: readonly [number, number]; enemies: readonly (readonly [number, number])[] };
-  /** GEÇİCİ demo kadrosu: layout.enemies ile aynı sırada düşman id'leri (Görev 4'te dalga verisine taşınacak). */
-  demoRoster: readonly EnemyId[];
 }
 
 export interface CameraRigDef {
@@ -129,13 +128,14 @@ export const ARENA_GRAVEYARD: ArenaDef = {
   layout: {
     hero: [0, 1.4],
     enemies: [
-      [-1.75, -0.7],
-      [-0.6, -1.75],
-      [0.75, -1.7],
-      [1.85, -0.6],
+      [0, -1.15],
+      [-1.45, -0.75],
+      [1.45, -0.75],
+      [-0.8, -2.45],
+      [0.85, -2.5],
+      [2.35, -2.0],
     ],
   },
-  demoRoster: ['skeleton_warrior', 'dire_wolf', 'grave_soldier', 'skeleton_warrior'],
 };
 
 export const CAMERA_RIG_DEFAULT: CameraRigDef = {

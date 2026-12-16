@@ -125,6 +125,7 @@ export const HUMANOID_CLIPS: readonly ClipDef[] = [
     name: 'Attack1',
     duration: 0.9,
     loop: false,
+    impact: 0.42,
     keys: [
       { t: 0, bones: STANCE, rigPos: STANCE_RIG },
       // Kurulma: kılıç sağ omuzun üstünde, gövde sağa dönük ve geride.

@@ -1,11 +1,12 @@
 import { PerspectiveCamera } from 'three';
-import { bus } from './core/events';
+import { bus, type GameEvents } from './core/events';
 import { GameLoop } from './core/GameLoop';
 import { Renderer } from './render/Renderer';
 import { isQualityLevel, type QualityLevel } from './render/QualitySettings';
 import { CameraRig } from './render/CameraRig';
 import { Arena } from './world/Arena';
-import { createArenaDemo } from './world/arenaDemo';
+import { CombatView } from './world/CombatView';
+import { Combat } from './sim/Combat';
 import { ARENA_GRAVEYARD, CAMERA_RIG_DEFAULT } from './data/arenas';
 import { StatsPanel } from './debug/StatsPanel';
 
@@ -28,9 +29,19 @@ const spin = Number(params.get('spin'));
 if (Number.isFinite(spin)) rig.yaw = spin;
 renderer.setCamera(camera);
 
-const demo = createArenaDemo(ARENA_GRAVEYARD, bus, params);
-arena.scene.add(demo.hero, ...demo.enemies);
-rig.follow(demo.hero);
+// Savaş: sim (sabit adım) → bus → CombatView (render yalnızca okur, TD-02).
+// Debug: ?seed=<n> sim seed'i, ?stage=<n> başlangıç aşaması, ?anim=<Klip>&at=<sn> kareyi dondurur (ilk dalgada sim durur).
+const numParam = (k: string, d: number): number => {
+  const v = Number(params.get(k));
+  return params.has(k) && Number.isFinite(v) ? v : d;
+};
+const combat = new Combat({ seed: numParam('seed', 1), startStage: numParam('stage', 1), emit: (type, payload) => bus.emit(type, payload as GameEvents[typeof type]) });
+const animParam = params.get('anim');
+const view = new CombatView(ARENA_GRAVEYARD, bus, {
+  freeze: animParam ? { clip: animParam, at: numParam('at', 0) } : null,
+});
+arena.scene.add(view.root);
+rig.follow(view.hero);
 
 const setQuality = (level: QualityLevel): void => {
   renderer.setQuality(level);
@@ -39,15 +50,19 @@ const setQuality = (level: QualityLevel): void => {
 
 let loop: GameLoop | null = null;
 const stats = new StatsPanel(ui, renderer.three, setQuality, () =>
-  `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}`,
+  `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}`,
 );
 
 loop = new GameLoop({
-  onTick: () => bus.emit('sim:tick', { tick: loop?.tickCount ?? 0 }),
+  onTick: () => {
+    if (view.frozen && combat.wave > 0) return;
+    combat.step();
+    bus.emit('sim:tick', { tick: loop?.tickCount ?? 0 });
+  },
   onOverflow: (droppedMs) => bus.emit('loop:overflow', { droppedMs }),
   onRender: (_alpha, frameMs) => {
     const dt = Math.min(frameMs, 100) * 0.001;
-    demo.update(dt);
+    view.update(dt);
     rig.update(dt);
     arena.setFocus(rig.focus);
     renderer.render(arena.scene, camera);
@@ -58,5 +73,5 @@ loop.bindVisibility();
 loop.start();
 
 if (import.meta.env.DEV || params.has('debug')) {
-  (window as unknown as { __game: unknown }).__game = { renderer, loop, setQuality, arena, rig, demo, bus };
+  (window as unknown as { __game: unknown }).__game = { renderer, loop, setQuality, arena, rig, combat, view, bus };
 }

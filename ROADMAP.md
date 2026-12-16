@@ -18,7 +18,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 | 3b | Prosedürel düşman üreteçleri (iskelet, kurt/canavar iskeleti) + seed varyasyonu | 🟡 kod ✅, onay bekliyor |
 | 4 | Sim: stat, hasar formülü, kritik, otomatik saldırı, dalga/aşama (birim testli, render yok) | ✅ |
 | 5 | Savaş sunumu: düşman spawn/havuz, hedefleme, animasyon senkronu, hasar sayıları, ölüm | 🟡 kod ✅, onay bekliyor |
-| 6 | Ganimet + envanter + 5 ekipman yuvası + 6 nadirlik + CP hesabı (sim + test) | ⬜ |
+| 6 | Ganimet + envanter + 5 ekipman yuvası + 6 nadirlik + CP hesabı (sim + test) | ✅ (sim + test; UI Görev 7) |
 | 7 | UI kabuğu: HUD (HP, altın, aşama, CP), alt menü, envanter/ekipman ekranı | ⬜ |
 | 8 | Kayıt (IndexedDB, migration) + çevrimdışı ödül + dönüş ekranı | ⬜ |
 | 9 | Seviye/XP + ekipman geliştirme + altın harcama | ⬜ |

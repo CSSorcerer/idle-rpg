@@ -1,10 +1,10 @@
 import { EventBus } from './EventBus';
 import type { QualityLevel } from '../render/QualitySettings';
-import type { CombatEvents } from '../sim/events';
+import type { SimEvents } from '../sim/events';
 
 /** Uygulama genelindeki olaylar. Render ↔ sim iletişimi buradan geçer. */
-/** Savaş olayları (combat:*, wave:*, stage:*, hero:*) sim'den gelir: `sim/events.ts`. */
-export interface GameEvents extends CombatEvents {
+/** Savaş + ganimet olayları (combat:*, wave:*, stage:*, hero:*, loot:*, inventory:*) sim'den gelir: `sim/events.ts`. */
+export interface GameEvents extends SimEvents {
   /** Sabit adım sim tick'i tamamlandı. */
   'sim:tick': { tick: number };
   /** Birikim üst sınırını aşan süre (ms) — çevrimdışı hesaba aktarılacak (TD-03). */

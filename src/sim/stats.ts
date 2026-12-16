@@ -8,18 +8,22 @@ import {
   type CombatStats,
 } from '../data/combat';
 import type { EnemyId } from '../data/enemies';
+import { applyGear, sumGear, type Item } from './items';
 import { compound, roundAmount } from './num';
 
-/** Kahraman statları (seviye 1 = taban). Ekipman/yetenek bonusları Görev 6/9/10'da eklenir. */
-export function heroStats(level = 1): CombatStats {
+/**
+ * Kahraman statları: seviye (1 = taban) + kuşanılmış ekipman (Görev 6). Yetenek bonusları Görev 10'da.
+ */
+export function heroStats(level = 1, gear: Iterable<Item | null | undefined> = []): CombatStats {
   const b = HERO_BASE.stats;
   const n = Math.max(0, level - 1);
-  return {
+  const base: CombatStats = {
     ...b,
     hp: b.hp + HERO_PER_LEVEL.hp * n,
     atk: b.atk + HERO_PER_LEVEL.atk * n,
     def: b.def + HERO_PER_LEVEL.def * n,
   };
+  return applyGear(base, sumGear(gear));
 }
 
 /** Düşman statları: taban × aşama büyümesi (× boss çarpanları). HP/ATK/DEF tamsayıya yuvarlanır. */

@@ -50,7 +50,7 @@ const setQuality = (level: QualityLevel): void => {
 
 let loop: GameLoop | null = null;
 const stats = new StatsPanel(ui, renderer.three, setQuality, () =>
-  `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}`,
+  `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}\ncp  ${combat.heroPower} g${combat.inventory.gold} i${combat.inventory.count}`,
 );
 
 loop = new GameLoop({

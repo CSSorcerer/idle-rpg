@@ -4,12 +4,20 @@
  *
  * Zamanlayıcılar tamsayı ms; her tick `stepMs` düşer. `fastForward` olay olmayan tick'leri toplu
  * atlar — sonuç `runTicks` ile birebir aynıdır (testli). Olaylar `emit` ile dışarı verilir.
+ *
+ * Ganimet (Görev 6): düşman ölümünde altın + şansa bağlı eşya, aşama temizliğinde ödül; eşyalar
+ * `inventory.receive` ile (otomatik kuşanma). Ganimet RNG'si (`Loot`) savaş RNG'sinden ayrıdır.
+ * Kahraman statları = seviye + kuşanılmış ekipman (`refreshHero`).
  */
 import { mulberry32, hashSeed, type Rng } from '../core/rng';
 import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, STAGE_BOSS, STAGE_ROSTER, WAVE_RULES, type CombatStats } from '../data/combat';
 import type { EnemyId } from '../data/enemies';
 import { rollDamage, type DamageRoll } from './damage';
 import { HERO_UID, type FailReason, type SimEmit, type Side } from './events';
+import { Inventory } from './inventory';
+import type { Item } from './items';
+import { killGold, Loot } from './loot';
+import { combatPower } from './power';
 import { attackIntervalMs, enemyStats, heroStats } from './stats';
 import { roundAmount } from './num';
 
@@ -43,6 +51,10 @@ export interface CombatOptions {
   heroLevel?: number;
   startStage?: number;
   emit?: SimEmit;
+  /** Dışarıdan envanter (kayıt yükleme / UI). Verilmezse yeni (otomatik kuşanma açık). */
+  inventory?: Inventory;
+  /** false → ganimet/altın üretilmez (test). */
+  loot?: boolean;
 }
 
 export interface CombatCounters {
@@ -55,6 +67,9 @@ export interface CombatCounters {
   damageTaken: number;
   crits: number;
   hits: number;
+  /** Ganimetten kazanılan altın / düşen eşya sayısı. */
+  gold: number;
+  items: number;
 }
 
 const noopEmit: SimEmit = () => {};
@@ -106,6 +121,8 @@ export class Combat {
     damageTaken: 0,
     crits: 0,
     hits: 0,
+    gold: 0,
+    items: 0,
   };
 
   private waitMs = 0;
@@ -114,6 +131,9 @@ export class Combat {
   private readonly rng: Rng;
   private readonly emit: SimEmit;
   private readonly roll: DamageRoll = { amount: 0, crit: false };
+  readonly inventory: Inventory;
+  readonly loot: Loot;
+  readonly lootEnabled: boolean;
 
   constructor(opts: CombatOptions) {
     this.seed = opts.seed >>> 0;
@@ -125,6 +145,16 @@ export class Combat {
     this.hero = makeUnit();
     this.hero.uid = HERO_UID;
     this.hero.side = 'hero';
+    this.hero.alive = true;
+
+    this.loot = new Loot(this.seed);
+    this.lootEnabled = opts.loot ?? true;
+    this.inventory = opts.inventory ?? new Inventory();
+    this.inventory.emit = this.emit;
+    this.inventory.onGearChange = (slot, item) => {
+      this.refreshHero();
+      this.emit('hero:equip', { slot, item, cp: this.heroPower, maxHp: this.hero.maxHp });
+    };
     this.setHeroLevel(opts.heroLevel ?? 1);
 
     this.enemies = [];
@@ -145,17 +175,27 @@ export class Combat {
     return n;
   }
 
-  /** Kahraman seviyesi/statları (ekipman Görev 6'da). HP oranı korunur. */
+  /** Kahraman seviyesi (seviye sistemi Görev 9). Statlar seviye + ekipmandan yeniden hesaplanır. */
   setHeroLevel(level: number): void {
+    this.hero.level = level;
+    this.inventory.heroLevel = level;
+    this.refreshHero();
+  }
+
+  /** Kahraman statlarını kaynaktan (seviye + kuşanılmış ekipman) yeniden hesapla. Canlıysa HP oranı korunur. */
+  refreshHero(): void {
     const h = this.hero;
     const ratio = h.maxHp > 0 && h.hp > 0 ? h.hp / h.maxHp : 1;
-    h.level = level;
-    h.stats = heroStats(level);
+    h.stats = heroStats(h.level, this.inventory.equippedList());
     h.maxHp = h.stats.hp;
-    h.hp = Math.max(1, Math.round(h.maxHp * ratio));
-    h.alive = true;
+    h.hp = h.alive ? Math.max(1, Math.round(h.maxHp * ratio)) : 0;
     h.intervalMs = attackIntervalMs(h.stats);
     h.windupMs = HERO_BASE.windupMs;
+  }
+
+  /** Kahramanın güncel CP'si. */
+  get heroPower(): number {
+    return combatPower(this.hero.stats);
   }
 
   /** Farm modundan çık: sıradaki aşama temizlenince boss'a ilerlenir. */
@@ -306,6 +346,7 @@ export class Combat {
       return true;
     }
     this.counters.kills++;
+    if (this.lootEnabled) this.dropKillLoot(t);
     if (this.aliveEnemies === 0) {
       this.waveCleared();
       return true;
@@ -322,6 +363,7 @@ export class Combat {
     if (boss || this.wave >= WAVE_RULES.wavesPerStage) {
       this.counters.stagesCleared++;
       this.emit('stage:clear', { stage: this.stage, boss });
+      if (this.lootEnabled) this.giveItems(HERO_UID, this.loot.onStageClear(this.stage, boss));
       if (!this.farming) this.stage++;
       this.wave = 0;
     } else {
@@ -353,6 +395,21 @@ export class Combat {
     this.hero.pendingMs = -1;
     this.wave = 0;
     this.enterWait('restart', WAVE_RULES.restartDelayMs);
+  }
+
+  private dropKillLoot(e: SimUnit): void {
+    const g = killGold(e.level, e.boss);
+    this.counters.gold += g;
+    this.inventory.addGold(g);
+    this.giveItems(e.uid, this.loot.onKill(e.level, e.boss));
+  }
+
+  private giveItems(source: number, items: Item[]): void {
+    for (const item of items) {
+      this.counters.items++;
+      const outcome = this.inventory.receive(item);
+      this.emit('loot:drop', { source, item, outcome });
+    }
   }
 
   private enterWait(action: WaitAction, ms: number): void {

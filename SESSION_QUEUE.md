@@ -11,7 +11,7 @@
 
 **Kapsam:** `render/TestScene.ts`'i kaldırıp `src/world/` altında arena sahnesi: prosedürel zemin dokusu (≤512²), tek directional ışık + hemisfer, sıkı gölge kamerası, sis, PMREM ortam haritası (metal malzemeyi yeniden ayarla, bkz. bilinen sorunlar). `render/CameraRig`: hafif takip + sarsıntı (EventBus ile tetiklenir). Kahraman + düşmanlar AnimationController ile arenada dursun. Ekran görüntüsüyle kontrol.
 
-**Not:** Görev 2b animasyonlarının görsel onayı ve Pages ayarları (depo açık + Pages kaynağı Actions + varsayılan dal `main`) kullanıcıda bekliyor.
+**Not:** Pages ayarları (depo açık + Pages kaynağı Actions + varsayılan dal `main`) kullanıcıda bekliyor.
 
 ---
 

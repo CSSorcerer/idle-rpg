@@ -1,13 +1,30 @@
 import type { Proportions } from './skeleton';
 
 export type HelmetKind = 'great' | 'horned' | 'hood';
-export type WeaponKind = 'greatsword' | 'axe';
+export type WeaponKind = 'greatsword' | 'axe' | 'sword';
 export type HeadKind = 'human' | 'skull';
 
 /** Humanoid karakter tanımı (veri: src/data/characters.ts). */
+/** Gövde yapısı: 'flesh' = kaslı/giyimli, 'bone' = iskelet (kemik uzuvlar, kaburga kafesi). */
+export type BodyKind = 'flesh' | 'bone';
+
+/** Seed başına ekipman/renk seçimi (ART_ASSETS §3.4). */
+export interface Loadout {
+  weapons?: readonly WeaponKind[];
+  helmets?: readonly (HelmetKind | 'none')[];
+  /** Sol kolda kalkan olasılığı (0..1). */
+  shieldChance?: number;
+  /** Omuzluk bulunma olasılığı (0..1); yoksa armor.pauldrons olduğu gibi. */
+  pauldronChance?: number;
+  clothColors?: readonly number[];
+}
+
 export interface HumanoidDef {
   id: string;
   head: HeadKind;
+  /** Varsayılan 'flesh'. */
+  body?: BodyKind;
+  loadout?: Loadout;
   proportions: Proportions;
   /** Geometri detay çarpanı (segment sayısı). 1 = varsayılan. */
   detail: number;
@@ -31,5 +48,7 @@ export interface HumanoidDef {
     gauntlets?: boolean;
     boots?: boolean;
     weapon?: WeaponKind;
+    /** Sol önkolda yuvarlak kalkan. */
+    shield?: boolean;
   };
 }

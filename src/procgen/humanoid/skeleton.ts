@@ -27,8 +27,7 @@ export const BONE_NAMES = [
   'foot_R',
 ] as const;
 
-/** Kök kemiğin (hips) ebeveyni olan, mesh uzayında orijinde (zemin) duran düğümün adı. */
-export const RIG_NAME = 'rig';
+export { RIG_NAME } from '../skinned';
 
 export type BoneName = (typeof BONE_NAMES)[number];
 

@@ -19,16 +19,10 @@ import { alignY, lathe, limb, place, seg } from '../geom';
 import type { BoneName, Joints, Proportions } from './skeleton';
 import type { HumanoidDef } from './types';
 
-export type MaterialSlot = 'body' | 'metal' | 'rune';
+import type { MaterialSlot, Part as SkinPart } from '../skinned';
 
-export interface Part {
-  geo: BufferGeometry;
-  bone: BoneName;
-  mat: MaterialSlot;
-  color: number;
-  /** Eklemde yumuşak geçiş: from→to ekseninde başlangıçtaki `range` oranı parent ile karışır. */
-  blend?: { parent: BoneName; from: Vector3; to: Vector3; range: number };
-}
+export type { MaterialSlot };
+export type Part = SkinPart<BoneName>;
 
 type Side = 1 | -1;
 const SIDES: readonly Side[] = [1, -1];
@@ -48,7 +42,128 @@ function trunk(
   return place(lathe(profile, height, seg), p0, [0, 0, 0], [sx, 1, sz]);
 }
 
+/** Kafatası (çene, koyu göz çukurları + parlayan gözler). */
+function skullHead(hr: number, headC: Vector3, bone: number, rune: number): Part[] {
+  const parts: Part[] = [];
+  parts.push({ geo: place(new SphereGeometry(hr, seg(12), seg(10)), headC, [0, 0, 0], [0.88, 1.05, 1]), bone: 'head', mat: 'body', color: bone });
+  parts.push({
+    geo: place(new BoxGeometry(hr * 1.1, hr * 0.45, hr * 0.9), headC.clone().add(v(0, -hr * 0.75, hr * 0.25))),
+    bone: 'head',
+    mat: 'body',
+    color: bone,
+  });
+  for (const s of SIDES) {
+    const e = headC.clone().add(v(0.035 * s, 0.01, hr * 0.84));
+    parts.push({ geo: place(new SphereGeometry(hr * 0.26, seg(8), seg(6)), e), bone: 'head', mat: 'body', color: 0x050405 });
+    parts.push({ geo: place(new SphereGeometry(hr * 0.1, seg(6), seg(4)), e.clone().add(v(0, 0, hr * 0.12))), bone: 'head', mat: 'rune', color: rune });
+  }
+  return parts;
+}
+
+/**
+ * İskelet gövdesi (body: 'bone'): omurlar, kaburga kafesi, ince kemik uzuvlar + eklem topuzları,
+ * kafatası ve yırtık peştamal. Renk: palette.skin = kemik.
+ */
+function buildBoneBody(def: HumanoidDef, p: Proportions, j: Joints): Part[] {
+  const c = def.palette;
+  const k = c.skin;
+  const parts: Part[] = [];
+  const add = (geo: BufferGeometry, bone: BoneName, color = k, blend?: Part['blend']): void => {
+    parts.push(blend ? { geo, bone, mat: 'body', color, blend } : { geo, bone, mat: 'body', color });
+  };
+  const knob = (pos: Vector3, r: number, bone: BoneName): void =>
+    add(place(new SphereGeometry(r, seg(7), seg(5)), pos), bone);
+
+  // Leğen kemiği: yatık halka + sakrum
+  add(place(new TorusGeometry(0.085, 0.026, 5, seg(12)), j.hips.clone().add(v(0, -0.03, 0)), [Math.PI / 2.4, 0, 0], [1.45, 1, 0.9]), 'hips');
+  add(place(new BoxGeometry(0.06, 0.07, 0.04), j.hips.clone().add(v(0, -0.02, -0.07))), 'hips');
+
+  // Omurga: hafif S eğrili omurlar + ince bağlayıcı
+  const nV = 10;
+  const top = j.neck.clone();
+  for (let i = 0; i < nV; i++) {
+    const t = i / (nV - 1);
+    const pt = j.hips.clone().lerp(top, t);
+    pt.z -= 0.035 + 0.025 * Math.sin(t * Math.PI);
+    const bone: BoneName = pt.y < j.spine.y + 0.02 ? 'hips' : pt.y < j.chest.y ? 'spine' : 'chest';
+    add(place(new CylinderGeometry(0.022, 0.024, 0.028, 6), pt), bone);
+  }
+  add(limb(j.spine.clone().add(v(0, -0.06, -0.05)), j.chest.clone().add(v(0, 0.02, -0.055)), 0.013, 0.013, 5), 'spine', k, {
+    parent: 'hips',
+    from: j.spine,
+    to: j.chest,
+    range: 0.4,
+  });
+
+  // Kaburga kafesi: önü açık eliptik halkalar (aşağı doğru daralır)
+  const chH = j.neck.y - j.chest.y;
+  for (let i = 0; i < 5; i++) {
+    const y = j.chest.y + chH * (0.12 + 0.17 * i);
+    const R = 0.1 + 0.035 * Math.sin(((i + 1) / 6) * Math.PI) - 0.012 * Math.max(0, i - 3);
+    const ring = place(new TorusGeometry(R, 0.011, 4, seg(14), Math.PI * 2 * 0.8), v(0, 0, 0), [Math.PI / 2, 0, (126 * Math.PI) / 180]);
+    add(place(ring, v(0, y, -0.035), [0.12, 0, 0], [1.3, 1, 0.92]), 'chest');
+  }
+  // Göğüs kemiği
+  add(place(new BoxGeometry(0.03, chH * 0.55, 0.018), v(0, j.chest.y + chH * 0.52, 0.09)), 'chest');
+
+  // Boyun omurları
+  add(limb(j.neck.clone().add(v(0, -0.02, -0.02)), j.head.clone().add(v(0, 0.04, 0)), 0.022, 0.02, 6), 'neck');
+
+  // Kafatası
+  const hr = p.headRadius;
+  parts.push(...skullHead(hr, j.head.clone().add(v(0, hr * 0.95, 0.01)), k, c.rune));
+
+  for (const s of SIDES) {
+    const S = sfx(s);
+    const arm = j[`arm_${S}`];
+    const fore = j[`forearm_${S}`];
+    const hand = j[`hand_${S}`];
+    const thigh = j[`thigh_${S}`];
+    const shin = j[`shin_${S}`];
+    const foot = j[`foot_${S}`];
+
+    // Köprücük kemiği + omuz başı
+    add(limb(j.neck.clone().add(v(0.02 * s, -0.04, 0.02)), arm.clone().add(v(-0.01 * s, 0.02, 0)), 0.014, 0.014, 5), 'chest');
+    knob(arm.clone().add(v(0.005 * s, 0, 0)), 0.035, `arm_${S}`);
+    // Üst kol + dirsek
+    add(limb(arm, fore, 0.024, 0.019, 6), `arm_${S}`);
+    knob(fore, 0.025, `forearm_${S}`);
+    // Önkol: iki ince kemik
+    for (const o of [-0.012, 0.012]) {
+      add(limb(fore.clone().add(v(0, 0, o)), hand.clone().add(v(0, 0, o * 0.6)), 0.012, 0.011, 5), `forearm_${S}`);
+    }
+    // El: avuç + parmaklar
+    const hd = hand.clone().sub(fore).normalize();
+    const palm = hand.clone().addScaledVector(hd, 0.035);
+    add(place(new BoxGeometry(0.035, 0.05, 0.045), palm), `hand_${S}`);
+    for (const o of [-0.014, 0, 0.014]) {
+      add(limb(palm.clone().add(v(0, -0.02, o)), palm.clone().add(v(-0.008 * s, -0.07, o * 1.2)), 0.007, 0.005, 4), `hand_${S}`);
+    }
+
+    // Uyluk + diz kapağı
+    add(limb(thigh, shin, 0.03, 0.024, 6), `thigh_${S}`, k, { parent: 'hips', from: thigh, to: shin, range: 0.2 });
+    knob(shin.clone().add(v(0, 0.01, 0.015)), 0.032, `shin_${S}`);
+    // Kaval (iki kemik)
+    add(limb(shin, foot, 0.022, 0.017, 6), `shin_${S}`);
+    add(limb(shin.clone().add(v(0.018 * s, -0.02, -0.01)), foot.clone().add(v(0.014 * s, 0.02, -0.01)), 0.01, 0.009, 4), `shin_${S}`);
+    // Ayak: topuk + tarak
+    const fh = foot.y;
+    knob(v(foot.x, fh * 0.8, foot.z - 0.02), 0.03, `foot_${S}`);
+    add(place(new BoxGeometry(0.06, fh * 0.55, 0.19), v(foot.x, fh * 0.3, foot.z + 0.07)), `foot_${S}`);
+  }
+
+  // Yırtık peştamal (ön + arka şerit)
+  for (const [z, w, h] of [
+    [0.085, 0.14, 0.32],
+    [-0.1, 0.12, 0.26],
+  ] as const) {
+    add(place(new BoxGeometry(w, h, 0.01), j.hips.clone().add(v(0, -0.05 - h / 2, z)), [z > 0 ? -0.06 : 0.08, 0, 0]), 'hips', c.cloth);
+  }
+  return parts;
+}
+
 export function buildBody(def: HumanoidDef, p: Proportions, j: Joints): Part[] {
+  if (def.body === 'bone') return buildBoneBody(def, p, j);
   const b = p.bulk;
   const c = def.palette;
   const parts: Part[] = [];
@@ -99,20 +214,7 @@ export function buildBody(def: HumanoidDef, p: Proportions, j: Joints): Part[] {
   const hr = p.headRadius;
   const headC = j.head.clone().add(v(0, hr * 0.95, 0.01));
   if (def.head === 'skull') {
-    parts.push({ geo: place(new SphereGeometry(hr, seg(12), seg(10)), headC, [0, 0, 0], [0.88, 1.05, 1]), bone: 'head', mat: 'body', color: c.skin });
-    // Çene
-    parts.push({
-      geo: place(new BoxGeometry(hr * 1.1, hr * 0.45, hr * 0.9), headC.clone().add(v(0, -hr * 0.75, hr * 0.25))),
-      bone: 'head',
-      mat: 'body',
-      color: c.skin,
-    });
-    // Göz çukurları (koyu) + parıltı
-    for (const s of SIDES) {
-      const e = headC.clone().add(v(0.035 * s, 0.01, hr * 0.84));
-      parts.push({ geo: place(new SphereGeometry(hr * 0.26, seg(8), seg(6)), e), bone: 'head', mat: 'body', color: 0x050405 });
-      parts.push({ geo: place(new SphereGeometry(hr * 0.1, seg(6), seg(4)), e.clone().add(v(0, 0, hr * 0.12))), bone: 'head', mat: 'rune', color: c.rune });
-    }
+    parts.push(...skullHead(hr, headC, c.skin, c.rune));
   } else {
     parts.push({ geo: place(new SphereGeometry(hr, seg(14), seg(10)), headC, [0, 0, 0], [0.9, 1.08, 1]), bone: 'head', mat: 'body', color: c.skin });
   }
@@ -426,6 +528,23 @@ export function buildArmor(def: HumanoidDef, p: Proportions, j: Joints, rng: Rng
     }
   }
 
+  // --- Kalkan (sol önkol) ---
+  if (a.shield) {
+    const fore = j.forearm_L;
+    const mid = fore.clone().lerp(j.hand_L, 0.45).add(v(0.075, 0, 0.02));
+    const R = 0.2;
+    const disc = place(new CylinderGeometry(R, R, 0.025, seg(14)), v(0, 0, 0), [0, 0, Math.PI / 2]);
+    const yaw: readonly [number, number, number] = [0, -0.3, 0];
+    parts.push({ geo: place(disc, mid, yaw), bone: 'forearm_L', mat: 'body', color: c.leather });
+    const rim = place(new TorusGeometry(R, 0.014, 4, seg(16)), v(0, 0, 0), [0, Math.PI / 2, 0]);
+    parts.push({ geo: place(rim, mid, yaw), bone: 'forearm_L', mat: 'metal', color: c.metal });
+    const boss = place(new SphereGeometry(0.055, seg(8), seg(5), 0, Math.PI * 2, 0, Math.PI / 2), v(0.012, 0, 0), [0, 0, -Math.PI / 2]);
+    parts.push({ geo: place(boss, mid, yaw), bone: 'forearm_L', mat: 'metal', color: c.trim });
+    // Kırık tahta çizgisi (koyu)
+    const crack = place(new BoxGeometry(0.004, R * 1.7, 0.02), v(0.014, 0, 0.06), [0.4, 0, 0]);
+    parts.push({ geo: place(crack, mid, yaw), bone: 'forearm_L', mat: 'body', color: 0x15100c });
+  }
+
   // --- Silah (sağ el) ---
   if (a.weapon) parts.push(...buildWeapon(def, j, rng));
   return parts;
@@ -464,6 +583,13 @@ function buildWeapon(def: HumanoidDef, j: Joints, rng: Rng): Part[] {
     const head = new ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 1, curveSegments: 6 });
     add(place(head, v(0.01, haft * 0.7, -0.01)), 'metal', c.metal);
     add(place(new BoxGeometry(0.008, 0.2, 0.04), v(0.19, haft * 0.7 + 0.02, 0)), 'rune', c.rune);
+  } else if (def.armor.weapon === 'sword') {
+    // Paslı kısa kılıç: çentikli bıçak (rengi palette.metal)
+    const blade = 0.62 + rng.range(-0.05, 0.05);
+    add(place(new CylinderGeometry(0.015, 0.017, 0.15, 6), v(0, 0.0, 0)), 'body', c.leather);
+    add(place(new BoxGeometry(0.17, 0.025, 0.035), v(0, 0.08, 0)), 'metal', c.trim);
+    add(place(lathe([[0.045, 0], [0.04, 0.55], [0.048, 0.78], [0, 1]], blade, 4), v(0, 0.09, 0), [0, Math.PI / 4, 0], [1, 1, 0.2]), 'metal', c.metal);
+    add(place(new BoxGeometry(0.006, blade * 0.4, 0.012), v(0, 0.12 + blade * 0.25, 0)), 'rune', c.rune);
   }
   return parts;
 }

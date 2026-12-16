@@ -11,8 +11,9 @@ import {
   VectorKeyframeTrack,
   type KeyframeTrack,
 } from 'three';
-import { RIG_NAME, type BoneName } from '../humanoid/skeleton';
+import { RIG_NAME } from '../skinned';
 import { HUMANOID_CLIPS } from './humanoidPoses';
+import { QUADRUPED_CLIPS } from './quadrupedPoses';
 import type { ClipDef, PoseKey, Vec3 } from './types';
 
 const DEG = Math.PI / 180;
@@ -20,9 +21,9 @@ const ZERO: Vec3 = [0, 0, 0];
 const _e = new Euler();
 const _q = new Quaternion();
 
-function mirrorName(n: BoneName): BoneName {
-  if (n.endsWith('_L')) return (n.slice(0, -2) + '_R') as BoneName;
-  if (n.endsWith('_R')) return (n.slice(0, -2) + '_L') as BoneName;
+function mirrorName<B extends string>(n: B): B {
+  if (n.endsWith('_L')) return (n.slice(0, -2) + '_R') as B;
+  if (n.endsWith('_R')) return (n.slice(0, -2) + '_L') as B;
   return n;
 }
 
@@ -31,30 +32,30 @@ function mirrorRot(v: Vec3): Vec3 {
   return [v[0], 0 - v[1], 0 - v[2]];
 }
 
-export function mirrorKey(k: PoseKey, dt: number): PoseKey {
-  const bones: PoseKey['bones'] = {};
-  for (const [n, v] of Object.entries(k.bones) as [BoneName, Vec3][]) bones[mirrorName(n)] = mirrorRot(v);
-  const out: PoseKey = { t: k.t + dt, bones };
+export function mirrorKey<B extends string>(k: PoseKey<B>, dt: number): PoseKey<B> {
+  const bones: Partial<Record<B, Vec3>> = {};
+  for (const [n, v] of Object.entries(k.bones) as [B, Vec3][]) bones[mirrorName(n)] = mirrorRot(v);
+  const out: PoseKey<B> = { t: k.t + dt, bones };
   if (k.rigPos) out.rigPos = [0 - k.rigPos[0], k.rigPos[1], k.rigPos[2]];
   if (k.rigRot) out.rigRot = mirrorRot(k.rigRot);
   return out;
 }
 
 /** Aynalama ve döngü kapanışı uygulanmış, zamana göre sıralı anahtar listesi. */
-export function expandKeys(def: ClipDef): PoseKey[] {
+export function expandKeys<B extends string>(def: ClipDef<B>): PoseKey<B>[] {
   let keys = [...def.keys];
   if (def.mirrorHalf) keys = keys.concat(def.keys.map((k) => mirrorKey(k, def.duration / 2)));
   keys.sort((a, b) => a.t - b.t);
   const first = keys[0];
   if (!first || first.t !== 0) throw new Error(`${def.name}: ilk anahtar t=0 olmalı`);
-  const last = keys[keys.length - 1] as PoseKey;
+  const last = keys[keys.length - 1] as PoseKey<B>;
   if (last.t > def.duration) throw new Error(`${def.name}: anahtar süre dışında`);
   // Döngü: son kare ilk kareye eşit olmalı (kesintisiz).
   if (def.loop && last.t < def.duration) keys.push({ ...first, t: def.duration });
   return keys;
 }
 
-function quatValues(keys: PoseKey[], get: (k: PoseKey) => Vec3 | undefined): number[] {
+function quatValues<B extends string>(keys: PoseKey<B>[], get: (k: PoseKey<B>) => Vec3 | undefined): number[] {
   const out: number[] = [];
   let prev: Quaternion | null = null;
   for (const k of keys) {
@@ -68,11 +69,11 @@ function quatValues(keys: PoseKey[], get: (k: PoseKey) => Vec3 | undefined): num
   return out;
 }
 
-export function buildClip(def: ClipDef): AnimationClip {
+export function buildClip<B extends string>(def: ClipDef<B>): AnimationClip {
   const keys = expandKeys(def);
   const times = keys.map((k) => k.t);
-  const used = new Set<BoneName>();
-  for (const k of keys) for (const n of Object.keys(k.bones) as BoneName[]) used.add(n);
+  const used = new Set<B>();
+  for (const k of keys) for (const n of Object.keys(k.bones) as B[]) used.add(n);
 
   const tracks: KeyframeTrack[] = [];
   for (const n of used) {
@@ -91,23 +92,37 @@ export function buildClip(def: ClipDef): AnimationClip {
   return clip;
 }
 
-export interface HumanoidClipSet {
+/** Bir iskelet türünün klip seti (AnimationController bunu bağlar). */
+export interface ClipSet {
   clips: ReadonlyMap<string, AnimationClip>;
-  defs: ReadonlyMap<string, ClipDef>;
+  /** Yalnızca loop/hold bilgisi okunur; kemik türünden bağımsız. */
+  defs: ReadonlyMap<string, Pick<ClipDef<string>, 'name' | 'duration' | 'loop' | 'hold'>>;
+}
+/** @deprecated ClipSet kullan. */
+export type HumanoidClipSet = ClipSet;
+
+export function buildClipSet<B extends string>(defs: readonly ClipDef<B>[]): ClipSet {
+  const clips = new Map<string, AnimationClip>();
+  const out = new Map<string, ClipDef<B>>();
+  for (const d of defs) {
+    clips.set(d.name, buildClip(d));
+    out.set(d.name, d);
+  }
+  return { clips, defs: out };
 }
 
-let shared: HumanoidClipSet | null = null;
+let shared: ClipSet | null = null;
 
 /** Paylaşılan humanoid klipleri (bir kez üretilir). */
-export function getHumanoidClips(): HumanoidClipSet {
-  if (!shared) {
-    const clips = new Map<string, AnimationClip>();
-    const defs = new Map<string, ClipDef>();
-    for (const d of HUMANOID_CLIPS) {
-      clips.set(d.name, buildClip(d));
-      defs.set(d.name, d);
-    }
-    shared = { clips, defs };
-  }
+export function getHumanoidClips(): ClipSet {
+  shared ??= buildClipSet(HUMANOID_CLIPS);
   return shared;
+}
+
+let sharedQuad: ClipSet | null = null;
+
+/** Paylaşılan dört ayaklı klipleri (bir kez üretilir). Klip adları humanoid ile aynı. */
+export function getQuadrupedClips(): ClipSet {
+  sharedQuad ??= buildClipSet(QUADRUPED_CLIPS);
+  return sharedQuad;
 }

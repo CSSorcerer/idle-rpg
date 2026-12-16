@@ -4,12 +4,12 @@
 
 ---
 
-## ▶ Görev 3b: Prosedürel düşman üreteçleri (ROADMAP #3b)
+## ▶ Görev 4: Sim — stat, hasar, kritik, otomatik saldırı, dalga (ROADMAP #4)
 
 **Claude'a talimat (kopyala-yapıştır):**
-> CLAUDE.md, PROJECT_STATE.md ve SESSION_QUEUE.md'yi oku. SESSION_QUEUE.md'deki Görev 3b'yi yap. TECHNICAL_DECISIONS.md'den yalnızca TD-16'ya, ART_ASSETS.md'den §3, §4 ve §8'e bak. Bitince dur ve rapor ver.
+> CLAUDE.md, PROJECT_STATE.md ve SESSION_QUEUE.md'yi oku. SESSION_QUEUE.md'deki Görev 4'ü yap. GAME_DESIGN.md'den yalnızca savaş/stat/dalga bölümlerine, TECHNICAL_DECISIONS.md'den TD-01..TD-06, TD-14, TD-15'e bak. Bitince dur ve rapor ver.
 
-**Kapsam:** Mevcut humanoid üreteci üzerine düşman çeşitleri: iskelet savaşçı (kemik gövde, ince uzuvlar) ve dört ayaklı kurt/canavar (yeni iskelet + Idle/Run/Attack/Hit/Death klipleri). Seed varyasyonu (oran/renk/ekipman). Tanımlar `src/data/` altında. Arenada (`world/arenaDemo.ts`) yeni düşmanları göster, ekran görüntüsüyle kontrol, ART_ASSETS §8'e ekle.
+**Kapsam:** `src/sim/` (Three.js import yok, saf TS, deterministik, seed'li RNG): kahraman/düşman statları (HP, ATK, DEF, saldırı hızı, kritik şans/çarpan), hasar formülü, kritik, otomatik saldırı zamanlayıcıları (10 Hz sabit adım), dalga/aşama ilerleyişi (dalga temizlenince sıradaki; aşama ölçeklemesi). Düşman statları `src/data/` altında, mevcut `ENEMIES` id'leriyle (`grave_soldier`, `skeleton_warrior`, `dire_wolf`) eşleşsin. Sim olayları `core/events.ts`'e (`combat:attack`, `combat:hit`, `combat:death`, `wave:clear` vb.) eklensin; render'a bağlama Görev 5'te. Kapsamlı birim testleri (formüller, kritik dağılımı seed ile, dalga akışı, çevrimdışı hızlı ileri sarım ile adım adım sonucun eşitliği).
 
 **Onaylar ertelendi (kullanıcı kararı 2026-12-16):** Görsel onaylar projenin sonunda toplu yapılacak. Onay bekleme; yeni üreteçleri ekran görüntüsüyle kontrol et, ART_ASSETS'te `geçici-kalite` işaretle, ROADMAP'te "🟡 kod ✅, onay bekliyor" yaz ve sıradaki göreve geç.
 
@@ -18,4 +18,4 @@
 ---
 
 ## Sonraki (özet)
-- Görev 4: Sim (stat, hasar, kritik, otomatik saldırı, dalga) — ROADMAP sırasına göre.
+- Görev 5: Savaş sunumu (düşman spawn/havuz, hedefleme, animasyon senkronu, hasar sayıları, ölüm) — `world/arenaDemo.ts`'in yerini alır.

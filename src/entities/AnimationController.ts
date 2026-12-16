@@ -13,7 +13,7 @@ import {
   type Event,
   type Object3D,
 } from 'three';
-import { getHumanoidClips, type HumanoidClipSet } from '../procgen/anim/clipBuilder';
+import { getHumanoidClips, type ClipSet } from '../procgen/anim/clipBuilder';
 
 export const DEFAULT_FADE = 0.18;
 
@@ -28,7 +28,7 @@ export class AnimationController {
   private locked = false;
   private readonly onFinished: (e: AnimationMixerEventMap['finished'] & Event<'finished', AnimationMixer>) => void;
 
-  constructor(root: Object3D, set: HumanoidClipSet = getHumanoidClips(), base = 'Idle') {
+  constructor(root: Object3D, set: ClipSet = getHumanoidClips(), base = 'Idle') {
     this.mixer = new AnimationMixer(root);
     for (const [name, clip] of set.clips) {
       const def = set.defs.get(name);

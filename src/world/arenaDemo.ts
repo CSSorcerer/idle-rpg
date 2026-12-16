@@ -1,11 +1,13 @@
 /**
- * GEÇİCİ arena demosu (Görev 3): kahraman + düşmanları arenaya dizer ve AnimationController'larla basit bir
- * vuruş döngüsü oynatır. Görev 4'te savaş sim'i (src/sim) bu sürücünün yerini alır; render sim'i okuyacak.
+ * GEÇİCİ arena demosu (Görev 3/3b): kahraman + düşman kadrosunu (`def.demoRoster`) arenaya dizer ve
+ * AnimationController'larla basit bir vuruş döngüsü oynatır; düşmanlar sırayla karşı saldırır. Görev 4'te savaş sim'i (src/sim) bu sürücünün yerini alır; render sim'i okuyacak.
  * Debug: `?anim=<Klip>&at=<sn>` tüm karakterleri o karede dondurur.
  */
 import type { Object3D } from 'three';
 import type { ArenaDef } from '../data/arenas';
-import { ENEMY_GRAVE_SOLDIER, HERO_KNIGHT } from '../data/characters';
+import { HERO_KNIGHT } from '../data/characters';
+import { ENEMIES } from '../data/enemies';
+import { createCharacter } from '../procgen/characters';
 import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
 import { AnimationController } from '../entities/AnimationController';
 import type { EventBus } from '../core/EventBus';
@@ -20,6 +22,10 @@ const DEMO = {
   reviveAfter: 3.2,
   hitShake: 0.28,
   killShake: 0.55,
+  /** Kahraman saldırısından sonra düşman karşı saldırısının gecikmesi ve vuruş anı (Attack1 içinde). */
+  counterDelay: 1.2,
+  counterImpactAt: 0.5,
+  heroHitShake: 0.18,
 } as const;
 
 export interface ArenaDemo {
@@ -33,8 +39,9 @@ export function createArenaDemo(def: ArenaDef, bus: EventBus<GameEvents>, params
   const hero = createHumanoid(HERO_KNIGHT);
   hero.name = 'hero';
   hero.position.set(def.layout.hero[0], 0, def.layout.hero[1]);
+  const insts = def.layout.enemies.map((_, i) => createCharacter(ENEMIES[def.demoRoster[i % def.demoRoster.length]!], i + 1));
   const enemies = def.layout.enemies.map(([x, z], i) => {
-    const e = createHumanoid(ENEMY_GRAVE_SOLDIER, i + 1);
+    const e = insts[i]!.object;
     e.name = `enemy_${i}`;
     e.position.set(x, 0, z);
     e.rotation.y = Math.atan2(hero.position.x - x, hero.position.z - z);
@@ -50,7 +57,7 @@ export function createArenaDemo(def: ArenaDef, bus: EventBus<GameEvents>, params
   hero.rotation.y = Math.atan2(cx - hero.position.x, cz - hero.position.z);
 
   const heroAc = new AnimationController(hero);
-  const enemyAcs = enemies.map((e) => new AnimationController(e));
+  const enemyAcs = enemies.map((e, i) => new AnimationController(e, insts[i]!.clips));
   const anims = [heroAc, ...enemyAcs];
 
   const forced = params.get('anim');
@@ -65,6 +72,9 @@ export function createArenaDemo(def: ArenaDef, bus: EventBus<GameEvents>, params
   let impactAt = -1;
   let target = 0;
   let hits = 0;
+  let nextCounter = 0.8 + DEMO.counterDelay;
+  let counterImpact = -1;
+  let attacker = 0;
   const deadUntil = enemies.map(() => -1);
 
   return {
@@ -104,6 +114,23 @@ export function createArenaDemo(def: ArenaDef, bus: EventBus<GameEvents>, params
           }
           break;
         }
+      }
+      // Düşman karşı saldırısı (sırayla canlı olan).
+      if (t >= nextCounter) {
+        nextCounter += DEMO.attackEvery;
+        for (let k = 0; k < enemyAcs.length; k++) {
+          const i = (attacker + k) % enemyAcs.length;
+          if (enemyAcs[i]!.isLocked) continue;
+          attacker = i + 1;
+          enemyAcs[i]!.play('Attack1');
+          counterImpact = t + DEMO.counterImpactAt;
+          break;
+        }
+      }
+      if (counterImpact > 0 && t >= counterImpact) {
+        counterImpact = -1;
+        if (heroAc.clip !== 'Attack1') heroAc.play('Hit');
+        bus.emit('camera:shake', { strength: DEMO.heroHitShake });
       }
       for (const a of anims) a.update(dt);
     },

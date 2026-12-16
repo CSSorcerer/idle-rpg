@@ -1,6 +1,6 @@
 /** Paylaşılan karakter malzemeleri. Renk vertex color'dan gelir; böylece tüm karakterler aynı malzemeleri kullanır. */
 import { Color, DoubleSide, MeshStandardMaterial } from 'three';
-import type { MaterialSlot } from './humanoid/parts';
+import type { MaterialSlot } from './skinned';
 
 let body: MeshStandardMaterial | null = null;
 let metal: MeshStandardMaterial | null = null;

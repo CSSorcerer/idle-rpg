@@ -39,8 +39,8 @@ _Son güncelleme: 2026-12-16 · Oturum 1 (iskelet + render döngüsü)_
 | Android WebView farkları | Uyumsuzluk | WebGL2 zorunlu, WebGL1 yok; Capacitor ile erken cihaz testi |
 
 ## Bilinen sorunlar / Kararı bekleyenler
-- **Yayın kararı bekleniyor (TD-13):** depo özel → GitHub Pages ücretli plan ister. `.github/workflows/deploy-pages.yml` taslak, yalnızca elle tetiklenir. Seçenekler: (a) Pro plan + Pages, (b) Netlify/Cloudflare Pages (ücretsiz, depoya bağlanır), (c) depoyu herkese açık yapıp Pages. Kullanıcı seçmeli.
-- `.github/workflows/ci.yml` (typecheck + test + build) eklendi; GitHub'da henüz koşturulmadı.
+- **Yayın (TD-13): karar verildi → depo herkese açık + GitHub Pages.** `deploy-pages.yml` `main` push'unda çalışır. Depo görünürlüğü değişimi ve Pages etkinleştirme: aşağıdaki "Test sonuçları"na bak; ilk yayın PR #2 `main`e birleşince olur. Pages ortamı varsayılan dal kuralı nedeniyle varsayılan dalın `main` olması gerekebilir.
+- `.github/workflows/ci.yml` (typecheck + test + build) — PR #2'de GitHub'da yeşil.
 - three.js tek parça ~500 KB+ (build uyarısı). Şimdilik kabul; ileride kod bölme.
 - Gölge (directional) zemine çok koyu düşüyor — test sahnesine özgü, ışık ayarı Görev 3'te.
 - Kalite değişiminde gölgeler için malzeme yeniden derlemesi olabilir (kısa takılma); ölçülmedi.

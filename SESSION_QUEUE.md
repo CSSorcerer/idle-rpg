@@ -11,8 +11,6 @@
 
 **Kapsam (özet, detay ROADMAP #2):** `src/procgen/` içinde kodla `Bone` hiyerarşisi + birleşik `SkinnedMesh` + zırh parçaları; deterministik (seed), önbellekli. Test sahnesinde göster, ekran görüntüsü al (`tools/smoke.cjs` uyarlanabilir), ART_ASSETS.md tablosuna ekle. Nihai deme; kullanıcı onayı bekle.
 
-**Ön koşul (kullanıcı):** Test yayını seçimi (Pages+ücretli plan / Netlify / Cloudflare / depoyu açık yapmak) — PROJECT_STATE "Kararı bekleyenler".
-
 ---
 
 ## Sonraki (özet)

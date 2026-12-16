@@ -1,8 +1,8 @@
-# TASLAK (TD-13): GitHub Pages yayını. Depo özel olduğu için Pages ücretli plan ister.
-# Karar verilene kadar yalnızca elle tetiklenir. Karar Pages olursa `push: branches: [main]` eklenir;
-# Netlify/Cloudflare seçilirse bu dosya silinir.
-name: Deploy Pages (taslak)
+# GitHub Pages yayını (TD-13): depo herkese açık, her `main` push'unda build + yayın.
+name: Deploy Pages
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

@@ -40,6 +40,54 @@ const outDir = process.argv[3] ?? '.';
     return { hits: g.combat.counters.hits, views: g.view.inUse, pool: g.view.pool.length, numbers: g.view.numbers.pool.active, gold: g.combat.inventory.gold, cp: g.combat.heroPower };
   });
   results.combat = combat;
+
+  // UI kabuğu (Görev 7): HUD görünür + sim ile tutarlı, envanter açılır, taşma yok, dokunma hedefleri ≥44 px.
+  const inViewport = () =>
+    page.evaluate(() => {
+      const bad = [];
+      for (const el of document.querySelectorAll('#ui-app *')) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || el.closest('.bag')) continue;
+        if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) bad.push(el.className || el.tagName);
+      }
+      const small = [...document.querySelectorAll('#ui-app button')]
+        .map((b) => b.getBoundingClientRect())
+        .filter((r) => r.width > 0 && (r.width < 43.5 || r.height < 43.5)).length;
+      return { bad: bad.slice(0, 5), small, scrollW: document.documentElement.scrollWidth };
+    });
+  const hud = await page.evaluate(() => {
+    const g = window.__game;
+    const vis = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    return {
+      visible: vis('#hud') && vis('#hud-hp') && vis('#hud-gold') && vis('#hud-cp') && vis('.nav'),
+      stage: document.querySelector('#hud-stage').textContent,
+      cpMatches: g.ui.cp.value === g.combat.heroPower,
+    };
+  });
+  hud.layout = await inViewport();
+  await page.click('button[data-tab="inventory"]');
+  await page.waitForSelector('.inv-screen', { timeout: 3000 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${outDir}/smoke-inventory.png` });
+  const inv = await page.evaluate(() => ({
+    slots: document.querySelectorAll('.inv-screen .slot').length,
+    bag: document.querySelectorAll('.inv-screen .bag .cell').length,
+    count: window.__game.combat.inventory.count,
+  }));
+  const firstCell = await page.$('.inv-screen .cell:not(.empty)');
+  if (firstCell) {
+    await firstCell.click();
+    await page.waitForSelector('.detail', { timeout: 2000 });
+    await page.screenshot({ path: `${outDir}/smoke-detail.png` });
+    inv.detail = true;
+  }
+  inv.layout = await inViewport();
+  results.ui = { hud, inv };
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
@@ -53,7 +101,16 @@ const outDir = process.argv[3] ?? '.';
     results.medium.pr === 1.25 &&
     combat.hits > 3 &&
     combat.pool > 0 &&
-    combat.gold > 0;
+    combat.gold > 0 &&
+    hud.visible &&
+    hud.cpMatches &&
+    hud.layout.bad.length === 0 &&
+    hud.layout.small === 0 &&
+    hud.layout.scrollW <= 412 &&
+    inv.slots === 5 &&
+    inv.bag === inv.count &&
+    inv.layout.bad.length === 0 &&
+    inv.layout.small === 0;
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAIL');
   process.exit(ok ? 0 : 1);
 })();

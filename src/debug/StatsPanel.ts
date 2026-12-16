@@ -23,7 +23,7 @@ export class StatsPanel {
     this.el.id = 'stats';
     Object.assign(this.el.style, {
       position: 'absolute',
-      top: 'calc(env(safe-area-inset-top) + 4px)',
+      bottom: 'calc(env(safe-area-inset-bottom) + 68px)',
       left: 'calc(env(safe-area-inset-left) + 4px)',
       background: 'rgba(0,0,0,0.6)',
       color: '#9f9',

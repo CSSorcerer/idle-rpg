@@ -8,6 +8,8 @@ export interface GameEvents {
   /** Birikim üst sınırını aşan süre (ms) — çevrimdışı hesaba aktarılacak (TD-03). */
   'loop:overflow': { droppedMs: number };
   'quality:changed': { level: QualityLevel };
+  /** Kamera sarsıntısı: strength trauma olarak eklenir (0..1; 0.3 hafif darbe, 0.6+ ağır). */
+  'camera:shake': { strength: number };
 }
 
 export const bus = new EventBus<GameEvents>();

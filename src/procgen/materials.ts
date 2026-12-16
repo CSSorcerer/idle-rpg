@@ -13,7 +13,7 @@ export function getMaterial(slot: MaterialSlot, runeColor: number): MeshStandard
     return body;
   }
   if (slot === 'metal') {
-    metal ??= new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.3, flatShading: true, side: DoubleSide });
+    metal ??= new MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.75, flatShading: true, side: DoubleSide });
     metal.name = 'char_metal';
     return metal;
   }

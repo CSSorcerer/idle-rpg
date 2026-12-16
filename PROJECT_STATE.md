@@ -1,9 +1,14 @@
 # PROJECT_STATE.md — Proje Durumu
 
-_Son güncelleme: 2026-12-16 · Oturum 0 (planlama)_
+_Son güncelleme: 2026-12-16 · Oturum 1 (iskelet + render döngüsü)_
 
 ## Mevcut durum
-- Kod yok. Sadece mimari, klasör yapısı (boş `.gitkeep`) ve hafıza dosyaları.
+- Çalışan iskelet: Vite 8 + TS 7 (strict) + three 0.187 (sabit) + preact 11 / @preact/signals 2 (henüz kullanılmıyor) + vitest 5.
+- `core/GameLoop` (10 Hz sabit adım, 5 sn birikim sınırı, taşma `loop:overflow` olayıyla bildirilir, sekme gizliyken rAF durur), `core/EventBus` (tipli), `core/events.ts` (olay haritası).
+- `render/Renderer` (WebGL2 zorunlu, sRGB, ACES, resize, kalite uygulama), `render/QualitySettings` (TD-10 ön ayarları).
+- `render/TestScene.ts` GEÇİCİ: zemin + dönen küp + hemisphere/directional ışık + gölge + sis. Görev 3'te kaldırılacak.
+- `debug/StatsPanel` (FPS ort/min, ms, draw call, üçgen, kalite, tick + low/medium/high düğmeleri). Kalite geçici olarak `?q=low|medium|high` ile de seçilir; otomatik seçim yok.
+- `?debug` (veya dev modunda) `window.__game` açılır — duman testi bunu kullanır.
 - Ana dal: `main`. Çalışma dalları: `claude/...` → PR ile `main`e.
 
 ## Tamamlanan
@@ -14,6 +19,7 @@ _Son güncelleme: 2026-12-16 · Oturum 0 (planlama)_
 - [x] Varlık/animasyon temin planı (ART_ASSETS.md)
 - [x] Mobil performans riskleri (aşağıda)
 - [x] Karar değişikliği: tüm modeller/animasyonlar Three.js koduyla üretilecek (TD-16)
+- [x] Görev 1: proje iskeleti, oyun döngüsü, renderer, kalite ön ayarları, stats paneli, birim + duman testi, CI workflow
 
 ## Mobil performans riskleri
 | Risk | Etki | Önlem |
@@ -33,8 +39,14 @@ _Son güncelleme: 2026-12-16 · Oturum 0 (planlama)_
 | Android WebView farkları | Uyumsuzluk | WebGL2 zorunlu, WebGL1 yok; Capacitor ile erken cihaz testi |
 
 ## Bilinen sorunlar / Kararı bekleyenler
-- Test yayını için GitHub Pages mı (özel depoda ücretli plan gerekir) Netlify/Cloudflare mı? → Faz 1'de karar.
+- **Yayın kararı bekleniyor (TD-13):** depo özel → GitHub Pages ücretli plan ister. `.github/workflows/deploy-pages.yml` taslak, yalnızca elle tetiklenir. Seçenekler: (a) Pro plan + Pages, (b) Netlify/Cloudflare Pages (ücretsiz, depoya bağlanır), (c) depoyu herkese açık yapıp Pages. Kullanıcı seçmeli.
+- `.github/workflows/ci.yml` (typecheck + test + build) eklendi; GitHub'da henüz koşturulmadı.
+- three.js tek parça ~500 KB+ (build uyarısı). Şimdilik kabul; ileride kod bölme.
+- Gölge (directional) zemine çok koyu düşüyor — test sahnesine özgü, ışık ayarı Görev 3'te.
+- Kalite değişiminde gölgeler için malzeme yeniden derlemesi olabilir (kısa takılma); ölçülmedi.
 - `main` dalı oluşturuldu. GitHub varsayılan dalı hâlâ `claude/architecture-plan`; kullanıcı Settings → Branches üzerinden `main` yapmalı.
 
 ## Test sonuçları
-- Henüz kod yok.
+- `npm run typecheck` ✔ · `npm run build` ✔ (chunk boyutu uyarısı) · `npm test` ✔ 8/8 (GameLoop adım sayısı, birikim sınırı/taşma, EventBus).
+- Playwright duman testi (`tools/smoke.cjs`, headless Chromium + SwiftShader, 412×915): konsol hatası yok, sahne + panel görünüyor; kalite low→pr 1 / gölge kapalı, medium→pr 1.25 / gölge açık, high→pr 2 / gölge açık. FPS değeri yazılım GPU'su olduğundan anlamsız.
+- Gerçek cihaz testi: yapılmadı.

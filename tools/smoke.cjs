@@ -1,0 +1,48 @@
+/**
+ * Playwright duman testi (TD-12). Kullanım: önce `npm run build && npm run preview`, sonra
+ *   node tools/smoke.cjs [url] [çıktı-klasörü]
+ * Konsol hatası yoksa, sahne çiziliyorsa ve kalite değişimi pixelRatio/gölgeyi değiştiriyorsa 0 ile çıkar.
+ */
+const { chromium } = require('playwright');
+
+const url = process.argv[2] ?? 'http://localhost:4173/?debug';
+const outDir = process.argv[3] ?? '.';
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
+  const errors = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(String(e)));
+
+  await page.goto(url);
+  await page.waitForFunction(() => window.__game && window.__game.loop.tickCount > 5, null, { timeout: 15000 });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${outDir}/smoke-medium.png` });
+
+  const read = () =>
+    page.evaluate(() => {
+      const r = window.__game.renderer.three;
+      return { pr: r.getPixelRatio(), shadow: r.shadowMap.enabled, calls: r.info.render.calls };
+    });
+  const results = {};
+  for (const q of ['low', 'medium', 'high']) {
+    await page.click(`button[data-quality="${q}"]`);
+    await page.waitForTimeout(700);
+    results[q] = await read();
+  }
+  await page.screenshot({ path: `${outDir}/smoke-high.png` });
+  await browser.close();
+
+  console.log(JSON.stringify({ results, errors }, null, 1));
+  const ok =
+    errors.length === 0 &&
+    results.medium.calls > 0 &&
+    results.low.shadow === false &&
+    results.medium.shadow === true &&
+    results.low.pr === 1 &&
+    results.high.pr === 2 &&
+    results.medium.pr === 1.25;
+  console.log(ok ? 'SMOKE OK' : 'SMOKE FAIL');
+  process.exit(ok ? 0 : 1);
+})();

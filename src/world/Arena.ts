@@ -1,12 +1,14 @@
 /**
- * Arena ortamı: prosedürel taş zemin, hemisfer + tek directional ışık, odağa sıkı oturan gölge kamerası,
- * sis, dekor (instanced kaya/sütun) ve PMREM ortam haritası. Karakterler bu sahneye dışarıdan eklenir.
+ * Arena ortamı: prosedürel zemin, hemisfer + tek directional ışık, odağa sıkı oturan gölge kamerası,
+ * sis, dekor (instanced kaya/sütun/ağaç/kök) ve PMREM ortam haritası. Karakterler bu sahneye dışarıdan
+ * eklenir. `load(def)` bölge geçişinde ortamı değiştirir (eskiler dispose, Görev 11).
  */
 import {
   BufferAttribute,
   Color,
   DirectionalLight,
   Fog,
+  Group,
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
@@ -24,36 +26,71 @@ import { createEnvMap } from '../procgen/env/envMap';
 
 const DEG = Math.PI / 180;
 const SUN_DISTANCE = 20;
-const _f = new Vector3();
 
 export class Arena {
   readonly scene = new Scene();
   readonly sun: DirectionalLight;
   readonly hemi: HemisphereLight;
-  readonly ground: Mesh;
-  readonly props: ArenaProps;
-  readonly envMap: Texture | null;
+  def: ArenaDef;
+  ground!: Mesh;
+  props: ArenaProps = [];
+  envMap: Texture | null = null;
+  /** Ortam içeriğinin (zemin + dekor) kökü — geçişte bütünüyle değiştirilir. Karakterler bunun dışında. */
+  readonly envRoot = new Group();
   /** Güneşin geldiği yön (birim, hedeften ışığa). */
   private readonly sunDir = new Vector3();
   /** Gölge kamerası taban vektörleri (texel hizalaması için). */
   private readonly lsX = new Vector3();
   private readonly lsY = new Vector3();
+  private readonly lastFocus = new Vector3();
+  private readonly bg = new Color();
+  private readonly fog: Fog;
 
   /** renderer verilirse PMREM ortam haritası üretilir (testlerde verilmez). */
   constructor(
-    readonly def: ArenaDef,
-    renderer?: WebGLRenderer,
+    def: ArenaDef,
+    private readonly renderer?: WebGLRenderer,
   ) {
     const scene = this.scene;
-    const bg = new Color(def.background);
-    scene.background = bg;
-    scene.fog = new Fog(bg, def.fog.near, def.fog.far);
+    scene.background = this.bg;
+    this.fog = new Fog(this.bg, def.fog.near, def.fog.far);
+    scene.fog = this.fog;
+    this.hemi = new HemisphereLight();
+    this.sun = new DirectionalLight();
+    this.sun.shadow.autoUpdate = true;
+    this.envRoot.name = 'arenaEnv';
+    scene.add(this.hemi, this.sun, this.sun.target, this.envRoot);
+    this.def = def;
+    this.build(def);
+  }
 
-    this.hemi = new HemisphereLight(def.hemi.sky, def.hemi.ground, def.hemi.intensity);
-    scene.add(this.hemi);
+  /**
+   * Ortamı başka bir arenaya çevir (bölge geçişi, Görev 11). Eski zemin/dekor geometrileri, malzemeleri,
+   * zemin dokularının GPU kopyası ve PMREM haritası dispose edilir; ışıklar/sis yeni değerlere ayarlanır.
+   * Sahnedeki diğer nesneler (karakterler, VFX) dokunulmaz. Aynı arena ise bir şey yapmaz.
+   */
+  load(def: ArenaDef): boolean {
+    if (def === this.def) return false;
+    this.disposeEnv();
+    this.def = def;
+    this.build(def);
+    return true;
+  }
+
+  private build(def: ArenaDef): void {
+    this.bg.set(def.background);
+    this.fog.color.set(def.background);
+    this.fog.near = def.fog.near;
+    this.fog.far = def.fog.far;
+
+    this.hemi.color.set(def.hemi.sky);
+    this.hemi.groundColor.set(def.hemi.ground);
+    this.hemi.intensity = def.hemi.intensity;
 
     const s = def.sun;
-    const sun = new DirectionalLight(s.color, s.intensity);
+    const sun = this.sun;
+    sun.color.set(s.color);
+    sun.intensity = s.intensity;
     const el = s.elevation * DEG;
     const az = s.azimuth * DEG;
     this.sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
@@ -70,22 +107,16 @@ export class Arena {
     sc.updateProjectionMatrix();
     sun.shadow.bias = s.shadowBias;
     sun.shadow.normalBias = s.shadowNormalBias;
-    sun.shadow.autoUpdate = true;
-    this.sun = sun;
-    scene.add(sun, sun.target);
 
     this.ground = this.buildGround();
-    scene.add(this.ground);
-
+    this.envRoot.add(this.ground);
     this.props = createArenaProps(def);
-    scene.add(this.props.rocks, this.props.pillars);
+    if (this.props.length) this.envRoot.add(...this.props);
 
-    this.envMap = renderer ? createEnvMap(renderer, def.env) : null;
-    if (this.envMap) {
-      scene.environment = this.envMap;
-      scene.environmentIntensity = def.env.intensity;
-    }
-    this.setFocus(_f.set(0, 0, 0));
+    this.envMap = this.renderer ? createEnvMap(this.renderer, def.env) : null;
+    this.scene.environment = this.envMap;
+    this.scene.environmentIntensity = def.env.intensity;
+    this.setFocus(this.lastFocus);
   }
 
   /**
@@ -93,6 +124,7 @@ export class Arena {
    * gölge kenarları titremez. Tahsissiz.
    */
   setFocus(focus: Vector3): void {
+    if (focus !== this.lastFocus) this.lastFocus.copy(focus);
     const size = this.sun.shadow.mapSize.x || 1024;
     const texel = (2 * this.def.sun.shadowExtent) / size;
     const x = Math.round(focus.dot(this.lsX) / texel) * texel;
@@ -142,15 +174,28 @@ export class Arena {
     return mesh;
   }
 
-  dispose(): void {
+  /** Zemin + dekor + ortam haritası: sahneden çıkar ve GPU kaynaklarını bırak. */
+  private disposeEnv(): void {
+    const mat = this.ground.material as MeshStandardMaterial;
+    // Zemin dokularının CPU verisi önbellekte kalır (geri dönüşte yeniden üretim yok); GPU kopyası bırakılır.
+    mat.map?.dispose();
+    mat.normalMap?.dispose();
+    mat.dispose();
     this.ground.geometry.dispose();
-    (this.ground.material as MeshStandardMaterial).dispose();
-    for (const m of [this.props.rocks, this.props.pillars]) {
+    for (const m of this.props) {
       m.geometry.dispose();
       (m.material as MeshStandardMaterial).dispose();
       m.dispose();
     }
+    this.envRoot.clear();
+    this.props = [];
     this.envMap?.dispose();
+    this.envMap = null;
+    this.scene.environment = null;
+  }
+
+  dispose(): void {
+    this.disposeEnv();
     this.sun.shadow.map?.dispose();
   }
 }

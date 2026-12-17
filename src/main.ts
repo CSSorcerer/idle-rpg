@@ -7,7 +7,9 @@ import { CameraRig } from './render/CameraRig';
 import { Arena } from './world/Arena';
 import { CombatView } from './world/CombatView';
 import { Combat } from './sim/Combat';
-import { ARENA_GRAVEYARD, CAMERA_RIG_DEFAULT } from './data/arenas';
+import { ARENAS, type ArenaDef } from './data/arenas';
+import { zoneById, zoneForStage } from './sim/zones';
+import { ZoneTransition } from './world/ZoneTransition';
 import { StatsPanel } from './debug/StatsPanel';
 import { connectUi, createCommands, createUiState } from './ui/state';
 import { mountUi } from './ui/App';
@@ -26,15 +28,6 @@ const qParam = params.get('q');
 const initialQuality: QualityLevel = isQualityLevel(qParam) ? qParam : 'medium';
 
 const renderer = new Renderer(canvas, initialQuality);
-const arena = new Arena(ARENA_GRAVEYARD, renderer.three);
-renderer.addShadowLight(arena.sun);
-
-const camera = new PerspectiveCamera(CAMERA_RIG_DEFAULT.fov, 1, 0.1, 80);
-const rig = new CameraRig(camera, CAMERA_RIG_DEFAULT, bus);
-// Debug: ?spin=<rad> kamerayı kahraman etrafında sabit açıyla döndürür.
-const spin = Number(params.get('spin'));
-if (Number.isFinite(spin)) rig.yaw = spin;
-renderer.setCamera(camera);
 
 // Savaş: sim (sabit adım) → bus → CombatView (render yalnızca okur, TD-02).
 // Debug: ?seed=<n> sim seed'i, ?stage=<n> başlangıç aşaması, ?anim=<Klip>&at=<sn> kareyi dondurur (ilk dalgada sim durur).
@@ -53,8 +46,33 @@ const emit = (type: keyof GameEvents, payload: unknown): void => bus.emit(type, 
 const combat = loaded.save
   ? restoreCombat(loaded.save, { emit })
   : new Combat({ seed: numParam('seed', 1), startStage: numParam('stage', 1), emit });
+// Arena: başlangıç aşamasının bölgesinden (Görev 11). Bölge değişince `zone:enter` → kararma + ortam değişimi.
+const startArena = ARENAS[zoneForStage(combat.stage).arena];
+const arena = new Arena(startArena, renderer.three);
+renderer.addShadowLight(arena.sun);
+
+const camera = new PerspectiveCamera(startArena.camera.fov, 1, 0.1, 80);
+const rig = new CameraRig(camera, startArena.camera, bus);
+// Debug: ?spin=<rad> kamerayı kahraman etrafında sabit açıyla döndürür.
+const spin = Number(params.get('spin'));
+if (Number.isFinite(spin)) rig.yaw = spin;
+renderer.setCamera(camera);
+
+const fadeEl = document.createElement('div');
+fadeEl.id = 'fade';
+canvas.after(fadeEl);
+const transition = new ZoneTransition();
+const applyArena = (def: ArenaDef): void => {
+  if (arena.load(def)) rig.setDef(def.camera);
+};
+bus.on('zone:enter', (p) => {
+  const def = ARENAS[zoneById(p.zone).arena];
+  if (p.prev === null || def === arena.def) applyArena(def);
+  else transition.start(() => applyArena(def));
+});
+
 const animParam = params.get('anim');
-const view = new CombatView(ARENA_GRAVEYARD, bus, {
+const view = new CombatView(startArena, bus, {
   freeze: animParam ? { clip: animParam, at: numParam('at', 0) } : null,
 });
 arena.scene.add(view.root);
@@ -109,6 +127,10 @@ loop = new GameLoop({
   onRender: (_alpha, frameMs) => {
     const dt = Math.min(frameMs, 100) * 0.001;
     view.update(dt);
+    if (transition.active) {
+      transition.update(dt);
+      fadeEl.style.opacity = String(transition.fade);
+    }
     rig.update(dt);
     arena.setFocus(rig.focus);
     renderer.render(arena.scene, camera);
@@ -121,7 +143,7 @@ loop.start();
 if (!debug) stats.el.style.display = 'none';
 if (debug) {
   (window as unknown as { __game: unknown }).__game = {
-    renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves,
+    renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition,
     /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
     grantOffline: (sec: number) => grantOffline(sec * 1000),
   };

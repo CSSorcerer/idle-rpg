@@ -4,7 +4,7 @@
  */
 import { batch, signal, type Signal } from '@preact/signals';
 import { RARITIES, RARITY_DEFS, type SlotId } from '../data/items';
-import { UI_RULES } from '../data/ui';
+import { UI_RULES, ZONE_TEXT } from '../data/ui';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import type { QualityLevel } from '../render/QualitySettings';
@@ -15,6 +15,8 @@ import { HERO_UID } from '../sim/events';
 import { itemName, rarityName } from './format';
 import { ACTIVE_SKILL_IDS, ACTIVE_SKILLS, type ActiveSkillId, type SkillId } from '../data/skills';
 import type { LearnResult } from '../sim/skills';
+import { ZONE_TRANSITION, type ZoneDef } from '../data/zones';
+import { zoneById } from '../sim/zones';
 
 /** Sim'in UI'nin okuduğu kısmı (Combat yapısal olarak uyar). */
 export interface UiSource {
@@ -27,6 +29,8 @@ export interface UiSource {
   readonly farming: boolean;
   readonly bossTimerMs: number;
   readonly heroPower: number;
+  /** Mevcut aşamanın bölgesi (Görev 11). */
+  readonly zone: Pick<ZoneDef, 'id' | 'name'>;
   /** Yetenekler (Görev 10): harcanmamış puan, rank, bekleme oranı (1 = yeni, 0 = hazır). */
   readonly skillPoints: number;
   readonly skills: { rank(id: SkillId): number };
@@ -87,6 +91,15 @@ export interface Toast {
   until: number;
 }
 
+/** Bölge geçiş kartı (Görev 11). */
+export interface ZoneCard {
+  id: number;
+  name: string;
+  sub: string;
+  boss: string;
+  until: number;
+}
+
 export type Tab = 'battle' | 'inventory' | 'skills' | 'settings';
 
 export interface UiState {
@@ -103,6 +116,9 @@ export interface UiState {
   xpNext: Signal<number>;
   stage: Signal<number>;
   wave: Signal<number>;
+  /** Bölge adı (HUD) ve geçiş kartı (null = gizli). */
+  zone: Signal<string>;
+  zoneCard: Signal<ZoneCard | null>;
   boss: Signal<boolean>;
   farming: Signal<boolean>;
   /** Boss süresinden kalan tam saniye (boss değilse 0). */
@@ -137,6 +153,8 @@ export function createUiState(quality: QualityLevel = 'medium'): UiState {
     xpNext: signal(1),
     stage: signal(1),
     wave: signal(0),
+    zone: signal(''),
+    zoneCard: signal(null),
     boss: signal(false),
     farming: signal(false),
     bossSecs: signal(0),
@@ -163,6 +181,7 @@ const MIN_TOAST_RANK = RARITIES.indexOf(UI_RULES.toastMinRarity);
 export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSource, opts: BridgeOptions = {}): () => void {
   const now = opts.now ?? (() => performance.now());
   let toastId = 0;
+  let cardId = 0;
 
   const syncInventory = (): void => {
     const inv = src.inventory;
@@ -201,11 +220,14 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
   const syncStage = (): void => {
     state.stage.value = src.stage;
     state.wave.value = src.wave;
+    state.zone.value = src.zone.name;
     state.boss.value = src.isBossStage;
     state.farming.value = src.farming;
     state.bossSecs.value = src.isBossStage ? Math.ceil(Math.max(0, src.bossTimerMs) / 1000) : 0;
   };
   const prune = (): void => {
+    const card = state.zoneCard.value;
+    if (card && card.until <= now()) state.zoneCard.value = null;
     const list = state.toasts.value;
     if (list.length === 0) return;
     const t = now();
@@ -274,6 +296,20 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
         syncHero();
       }),
     ),
+    bus.on('zone:enter', (p) => {
+      const z = zoneById(p.zone);
+      const beyond = p.stage > z.lastStage;
+      batch(() => {
+        state.zone.value = z.name;
+        state.zoneCard.value = {
+          id: ++cardId,
+          name: z.name,
+          sub: beyond ? ZONE_TEXT.beyond(p.stage) : ZONE_TEXT.range(z.firstStage, z.lastStage),
+          boss: ZONE_TEXT.boss(z.boss.name),
+          until: now() + ZONE_TRANSITION.cardMs,
+        };
+      });
+    }),
     bus.on('wave:start', () => batch(syncStage)),
     bus.on('stage:fail', () => batch(syncStage)),
     bus.on('sim:tick', () => {

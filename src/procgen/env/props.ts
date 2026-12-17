@@ -1,6 +1,6 @@
 /**
- * Arena dekoru: kaya ve kırık sütun geometrileri + bunları halka üzerinde dağıtan InstancedMesh'ler.
- * Her tür tek draw call (ART_ASSETS §5).
+ * Arena dekoru: kaya, kırık sütun (+ Görev 11: ağaç, kök) geometrileri ve bunları halka üzerinde dağıtan
+ * InstancedMesh'ler. Her tür tek draw call (ART_ASSETS §5).
  */
 import {
   BufferAttribute,
@@ -17,6 +17,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../../core/rng';
 import type { ArenaDef } from '../../data/arenas';
 import { PeriodicValueNoise } from '../textures/noise';
+import { rootGeometry, treeGeometry } from './trees';
 
 /** Gürültüyle ezilmiş, alt yüzü düzleştirilmiş kaya (birim boy ~1 m). */
 export function rockGeometry(seed: number): BufferGeometry {
@@ -61,53 +62,101 @@ export function pillarGeometry(height: number, radius: number, seed: number): Bu
   return ng;
 }
 
-export interface ArenaProps {
-  rocks: InstancedMesh;
-  pillars: InstancedMesh;
+/** Arena dekoru: tür başına bir InstancedMesh (yalnızca tanımda olan türler). */
+export type ArenaProps = InstancedMesh[];
+
+const _m = new Matrix4();
+const _q = new Quaternion();
+const _s = new Vector3();
+const _p = new Vector3();
+const UP = new Vector3(0, 1, 0);
+
+function finish(im: InstancedMesh): InstancedMesh {
+  im.instanceMatrix.needsUpdate = true;
+  im.computeBoundingSphere();
+  return im;
 }
 
 /** Halka üzerinde deterministik dağıtım; savaş alanının (darkenRadius içi) dışında kalır. */
 export function createArenaProps(def: ArenaDef): ArenaProps {
   const rng = mulberry32(def.seed * 7 + 1);
-  const m = new Matrix4();
-  const q = new Quaternion();
-  const s = new Vector3();
-  const pos = new Vector3();
-  const up = new Vector3(0, 1, 0);
+  const out: InstancedMesh[] = [];
 
   const r = def.props.rocks;
-  const rockMat = new MeshStandardMaterial({ color: r.color, roughness: 0.95, flatShading: true });
-  rockMat.name = 'env_rock';
-  const rocks = new InstancedMesh(rockGeometry(def.seed), rockMat, r.count);
-  rocks.name = 'rocks';
-  for (let i = 0; i < r.count; i++) {
-    const a = (i / r.count) * Math.PI * 2 + rng.range(-0.15, 0.15);
-    const d = rng.range(r.ringMin, r.ringMax);
-    pos.set(Math.sin(a) * d, 0, Math.cos(a) * d);
-    q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
-    const sc = rng.range(r.scaleMin, r.scaleMax);
-    s.set(sc * rng.range(0.8, 1.3), sc * rng.range(0.6, 1.1), sc * rng.range(0.8, 1.3));
-    rocks.setMatrixAt(i, m.compose(pos, q, s));
+  if (r) {
+    const rockMat = new MeshStandardMaterial({ color: r.color, roughness: 0.95, flatShading: true });
+    rockMat.name = 'env_rock';
+    const rocks = new InstancedMesh(rockGeometry(def.seed), rockMat, r.count);
+    rocks.name = 'rocks';
+    for (let i = 0; i < r.count; i++) {
+      const a = (i / r.count) * Math.PI * 2 + rng.range(-0.15, 0.15);
+      const d = rng.range(r.ringMin, r.ringMax);
+      _p.set(Math.sin(a) * d, 0, Math.cos(a) * d);
+      _q.setFromAxisAngle(UP, rng.range(0, Math.PI * 2));
+      const sc = rng.range(r.scaleMin, r.scaleMax);
+      _s.set(sc * rng.range(0.8, 1.3), sc * rng.range(0.6, 1.1), sc * rng.range(0.8, 1.3));
+      rocks.setMatrixAt(i, _m.compose(_p, _q, _s));
+    }
+    out.push(finish(rocks));
   }
-  rocks.instanceMatrix.needsUpdate = true;
-  rocks.computeBoundingSphere();
 
   const pd = def.props.pillars;
-  const pillarMat = new MeshStandardMaterial({ color: pd.color, roughness: 0.88, flatShading: true });
-  pillarMat.name = 'env_pillar';
-  const pillars = new InstancedMesh(pillarGeometry(pd.height, pd.radius, def.seed), pillarMat, pd.count);
-  pillars.name = 'pillars';
-  for (let i = 0; i < pd.count; i++) {
-    // Kameranın baktığı yöne (−Z) yoğunlaş: arka yarım halka.
-    const a = Math.PI * (0.55 + (i / Math.max(1, pd.count - 1)) * 0.9) + rng.range(-0.08, 0.08);
-    const d = pd.ring + rng.range(-0.8, 0.8);
-    pos.set(Math.sin(a) * d, 0, Math.cos(a) * d);
-    q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
-    const h = rng.range(0.45, 1.1);
-    s.set(1, h, 1);
-    pillars.setMatrixAt(i, m.compose(pos, q, s));
+  if (pd) {
+    const pillarMat = new MeshStandardMaterial({ color: pd.color, roughness: 0.88, flatShading: true });
+    pillarMat.name = 'env_pillar';
+    const pillars = new InstancedMesh(pillarGeometry(pd.height, pd.radius, def.seed), pillarMat, pd.count);
+    pillars.name = 'pillars';
+    for (let i = 0; i < pd.count; i++) {
+      // Kameranın baktığı yöne (−Z) yoğunlaş: arka yarım halka.
+      const a = Math.PI * (0.55 + (i / Math.max(1, pd.count - 1)) * 0.9) + rng.range(-0.08, 0.08);
+      const d = pd.ring + rng.range(-0.8, 0.8);
+      _p.set(Math.sin(a) * d, 0, Math.cos(a) * d);
+      _q.setFromAxisAngle(UP, rng.range(0, Math.PI * 2));
+      _s.set(1, rng.range(0.45, 1.1), 1);
+      pillars.setMatrixAt(i, _m.compose(_p, _q, _s));
+    }
+    out.push(finish(pillars));
   }
-  pillars.instanceMatrix.needsUpdate = true;
-  pillars.computeBoundingSphere();
-  return { rocks, pillars };
+
+  const td = def.props.trees;
+  if (td) {
+    const mat = new MeshStandardMaterial({ color: td.color, roughness: 0.92, flatShading: true });
+    mat.name = 'env_tree';
+    const trees = new InstancedMesh(treeGeometry(td.height, td.radius, def.seed + 17), mat, td.count);
+    trees.name = 'trees';
+    for (let i = 0; i < td.count; i++) {
+      // backBias kadarı arka yarım halkaya (−Z, kameranın baktığı yön), kalanı tüm çembere.
+      const back = i < Math.round(td.count * td.backBias);
+      const a = back
+        ? Math.PI * (0.6 + rng.range(0, 0.8))
+        : (i / td.count) * Math.PI * 2 + rng.range(-0.2, 0.2);
+      const d = rng.range(td.ringMin, td.ringMax);
+      _p.set(Math.sin(a) * d, 0, Math.cos(a) * d);
+      _q.setFromAxisAngle(UP, rng.range(0, Math.PI * 2));
+      const sc = rng.range(td.scaleMin, td.scaleMax);
+      _s.set(sc * rng.range(0.85, 1.15), sc, sc * rng.range(0.85, 1.15));
+      trees.setMatrixAt(i, _m.compose(_p, _q, _s));
+    }
+    out.push(finish(trees));
+  }
+
+  const rd = def.props.roots;
+  if (rd) {
+    const mat = new MeshStandardMaterial({ color: rd.color, roughness: 0.95, flatShading: true });
+    mat.name = 'env_root';
+    const roots = new InstancedMesh(rootGeometry(def.seed + 29), mat, rd.count);
+    roots.name = 'roots';
+    for (let i = 0; i < rd.count; i++) {
+      const a = (i / rd.count) * Math.PI * 2 + rng.range(-0.25, 0.25);
+      const d = rng.range(rd.ringMin, rd.ringMax);
+      _p.set(Math.sin(a) * d, 0, Math.cos(a) * d);
+      // Kök kabaca merkeze dik uzansın (teğet yön ± sapma).
+      _q.setFromAxisAngle(UP, a + rng.range(-0.6, 0.6));
+      const sc = rng.range(rd.scaleMin, rd.scaleMax);
+      _s.set(sc, sc * rng.range(0.7, 1.2), sc);
+      roots.setMatrixAt(i, _m.compose(_p, _q, _s));
+    }
+    out.push(finish(roots));
+  }
+  return out;
 }

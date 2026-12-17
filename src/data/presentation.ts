@@ -14,8 +14,6 @@ export const COMBAT_VIEW = {
   /** Solup kaybolma (ölüm sonrası ve despawn) süresi ve bu sürede zemine batma. */
   fadeDuration: 0.5,
   fadeSink: 0.35,
-  /** Boss görünüm ölçeği. */
-  bossScale: 1.35,
   /** Kahramanın hedefe dönme hızı (1/sn, üstel). */
   heroTurnRate: 10,
   /** Hasar sayısının çıktığı yükseklik (ölçek 1'de). */

@@ -23,8 +23,8 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 | 8 | Kayıt (IndexedDB, migration) + çevrimdışı ödül + dönüş ekranı | 🟡 kod ✅ (kayıt + çevrimdışı sim/test ✅), dönüş ekranı onay bekliyor |
 | 9 | Seviye/XP + ekipman geliştirme + altın harcama | 🟡 kod ✅ (sim + kayıt v2 + çevrimdışı XP test ✅), UI onay bekliyor |
 | 10 | Yetenekler: 3 aktif otomatik yetenek + VFX + basit yetenek ağacı | 🟡 kod ✅ (sim + kayıt v3 + çevrimdışı test ✅), VFX/UI onay bekliyor |
-| 11 | Bölge sistemi: Kül Köyü + Karanlık Orman, aşama boss'u, bölge geçişi | ⬜ |
-| — | **v0.1 kontrol noktası:** telefonda 30+ dk oynanabilirlik, FPS ölçümü, kullanıcı onayı | ⬜ |
+| 11 | Bölge sistemi: Kül Köyü + Karanlık Orman, aşama boss'u, bölge geçişi | 🟡 kod ✅ (sim + çevrimdışı + render/UI test ✅), orman arenası/geçiş kartı onay bekliyor |
+| — | **v0.1 kontrol noktası:** telefonda 30+ dk oynanabilirlik, FPS ölçümü, kullanıcı onayı | ⬜ (sıradaki; kullanıcının telefonda test etmesi gerekir — onaylar ertelendi) |
 
 ## Milestone C — İçerik ve kalite (v0.2 Alpha)
 | # | Görev | Durum |

@@ -24,12 +24,20 @@ export class CameraRig {
 
   constructor(
     readonly camera: PerspectiveCamera,
-    private readonly def: CameraRigDef,
+    private def: CameraRigDef,
     bus?: EventBus<GameEvents>,
   ) {
     camera.fov = def.fov;
     camera.updateProjectionMatrix();
     this.unsub = bus ? bus.on('camera:shake', (e) => this.shake(e.strength)) : null;
+  }
+
+  /** Ayarları değiştir (bölge/arena geçişi, Görev 11). Odak korunur; FOV hemen uygulanır. */
+  setDef(def: CameraRigDef): void {
+    if (def === this.def) return;
+    this.def = def;
+    this.camera.fov = def.fov;
+    this.camera.updateProjectionMatrix();
   }
 
   get trauma(): number {

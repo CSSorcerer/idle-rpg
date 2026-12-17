@@ -5,7 +5,8 @@ import { Combat } from '../../src/sim/Combat';
 import { rollItem } from '../../src/sim/loot';
 import { mulberry32 } from '../../src/core/rng';
 import { SLOTS, RARITIES, type RarityId } from '../../src/data/items';
-import { ITEM_NAMES, RARITY_NAMES, SLOT_NAMES, STAT_LABELS, UI_RULES } from '../../src/data/ui';
+import { ITEM_NAMES, RARITY_NAMES, SLOT_NAMES, STAT_LABELS, UI_RULES, ZONE_TEXT } from '../../src/data/ui';
+import { ZONE_TRANSITION, ZONES } from '../../src/data/zones';
 import { ITEM_BASES, ITEM_STATS } from '../../src/data/items';
 import { connectUi, createCommands, createUiState, findItem } from '../../src/ui/state';
 import { formatDelta, formatNum, formatTimer, sortBag, statValue } from '../../src/ui/format';
@@ -261,5 +262,36 @@ describe('yetenek komutları (Görev 10)', () => {
     const p0 = state.skillPoints.value;
     combat.gainXp(combat.heroXpNext);
     expect(state.skillPoints.value).toBe(p0 + 1);
+  });
+});
+
+describe('UI bölge (Görev 11)', () => {
+  it('HUD bölge adı ilk senkronda; zone:enter → kart (süre dolunca kapanır)', () => {
+    const { state, tick, combat } = setup({ stage: 11 });
+    expect(state.zone.value).toBe('Karanlık Orman');
+    expect(state.zoneCard.value).toBeNull();
+    tick(1);
+    const card = state.zoneCard.value!;
+    expect(card.name).toBe('Karanlık Orman');
+    expect(card.sub).toBe(ZONE_TEXT.range(11, 20));
+    expect(card.boss).toBe(ZONE_TEXT.boss(ZONES[1]!.boss.name));
+    tick(ZONE_TRANSITION.cardMs / combat.stepMs + 1);
+    expect(state.zoneCard.value).toBeNull();
+  });
+
+  it('bölge geçişinde ad güncellenir, aynı bölgede kart tekrar açılmaz', () => {
+    const { state, tick, combat, bus } = setup({ stage: 10 });
+    let cards = 0;
+    bus.on('zone:enter', () => cards++);
+    expect(state.zone.value).toBe('Kül Köyü');
+    combat.setHeroLevel(150);
+    tick(1);
+    expect(cards).toBe(1);
+    for (let i = 0; i < 3000 && combat.stage < 12; i++) tick(10);
+    expect(combat.stage).toBeGreaterThanOrEqual(12);
+    expect(cards).toBe(2);
+    expect(state.zone.value).toBe('Karanlık Orman');
+    expect(state.zoneCard.value?.name ?? 'Karanlık Orman').toBe('Karanlık Orman');
+    expect(ZONE_TEXT.current('Kül Köyü', 3)).toContain('Kül Köyü');
   });
 });

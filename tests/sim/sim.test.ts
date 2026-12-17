@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../src/core/rng';
+import { ZONES } from '../../src/data/zones';
 import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, STAGE_SCALING, WAVE_RULES, type CombatStats } from '../../src/data/combat';
 import { ENEMIES } from '../../src/data/enemies';
 import { Combat, composeWave, isBossStage } from '../../src/sim/Combat';
@@ -59,10 +60,11 @@ describe('statlar', () => {
     const base = ENEMY_UNITS.grave_soldier.stats;
     expect(enemyStats('grave_soldier', 1)).toEqual(base);
     const s11 = enemyStats('grave_soldier', 11);
-    expect(s11.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 10));
-    expect(s11.atk).toBe(Math.round(base.atk * STAGE_SCALING.atk ** 10));
+    const forest = ZONES[1]!;
+    expect(s11.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 10 * forest.scale.hp));
+    expect(s11.atk).toBe(Math.round(base.atk * STAGE_SCALING.atk ** 10 * forest.scale.atk));
     const b = enemyStats('grave_soldier', 10, true);
-    expect(b.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 9 * BOSS_RULES.hpMult));
+    expect(b.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 9 * ZONES[0]!.boss.hpMult));
     for (let st = 1; st < 60; st++) expect(enemyStats('dire_wolf', st + 1).hp).toBeGreaterThanOrEqual(enemyStats('dire_wolf', st).hp);
   });
 
@@ -161,7 +163,7 @@ describe('Combat akışı', () => {
     const { log, emit } = recorder();
     const c = new Combat({ seed: 1, emit });
     c.runTicks(1);
-    expect(log.map((e) => e.type).slice(0, 3)).toEqual(['hero:heal', 'stage:start', 'wave:start']);
+    expect(log.map((e) => e.type).slice(0, 4)).toEqual(['hero:heal', 'zone:enter', 'stage:start', 'wave:start']);
     const ws = log.find((e) => e.type === 'wave:start')!;
     expect(ws.type === 'wave:start' && ws.p.count).toBe(c.enemyCount);
     expect(log.filter((e) => e.type === 'combat:spawn')).toHaveLength(c.enemyCount);

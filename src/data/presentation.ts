@@ -17,13 +17,18 @@ export const COMBAT_VIEW = {
   /** Kahramanın hedefe dönme hızı (1/sn, üstel). */
   heroTurnRate: 10,
   /** Hasar sayısının çıktığı yükseklik (ölçek 1'de). */
-  numberHeight: { humanoid: 2.0, quadruped: 1.25 },
+  numberHeight: { humanoid: 2.0, quadruped: 1.25, boss: 2.5 },
   /** Kamera sarsıntısı (trauma). 0 = yok. */
   shake: { hit: 0.1, crit: 0.38, kill: 0.22, heroHit: 0, heroCrit: 0.16, heroDeath: 0.7, skill: 0.3 },
   /** Yetenek efekti konumları (Görev 10): kahramanın el yüksekliği, hedefte kıvılcım yüksekliği (sayı yüksekliği oranı). */
   skillFx: { handHeight: 1.2, hitHeight: 0.55 },
   /** Kahraman yeniden doğuşunda crossfade. */
   reviveFade: 0.35,
+  /**
+   * Boss sunumu (Görev 13): iri boss'lar yuvasından `backOffset` m geride durur (kahramanla iç içe geçmesin), ceset solma gecikmesi (Death klibi daha uzun), faz geçişi sarsıntısı + kor
+   * patlaması, faz başına rün parlaklığı artışı (emissiveIntensity × (1 + runeBoost × faz)), ağır vuruş sarsıntısı.
+   */
+  boss: { backOffset: 0.55, corpseFadeStart: 2.0, phaseShake: 0.75, phaseFxColor: 0xff5a1e, runeBoost: 0.7, heavyShake: 0.55 },
 } as const;
 
 export const DAMAGE_NUMBERS = {

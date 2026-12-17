@@ -242,6 +242,39 @@ const outDir = process.argv[3] ?? '.';
   });
   dungeon.layout = await zonePage.evaluate(() => document.documentElement.scrollWidth);
   results.zones = { forest, ashArena, trans, dungeon };
+  // Boss Arenası (Görev 13): ?stage=40 → ritüel arena, Kül Tacı, HUD boss barı; güçlü kahramanla (?level=1000) faz geçişi.
+  await zonePage.goto(`${base}?debug&stage=40&seed=4&level=1000`);
+  await zonePage.waitForFunction(() => window.__game && window.__game.combat.wave > 0, null, { timeout: 15000 });
+  await zonePage.waitForTimeout(3000);
+  await zonePage.screenshot({ path: `${outDir}/smoke-boss-arena.png` });
+  const boss = await zonePage.evaluate(() => {
+    const g = window.__game;
+    g.phaseEvents = [];
+    g.bus.on('boss:phase', (p) => g.phaseEvents.push(p.phase));
+    const v = [...g.view.byUid.values()][0];
+    const out = {
+      arena: g.arena.def.id,
+      zone: g.combat.zoneId,
+      hud: document.querySelector('#hud-zone').textContent,
+      props: g.arena.props.map((m) => m.name).join(','),
+      enemy: v ? v.id : null,
+      bar: !!document.querySelector('#hud-boss .boss-bar-fill'),
+      phaseText: document.querySelector('#hud-boss-phase')?.textContent ?? '',
+      calls: g.renderer.three.info.render.calls,
+      tris: g.renderer.three.info.render.triangles,
+    };
+    return out;
+  });
+  boss.layout = await zonePage.evaluate(() => document.documentElement.scrollWidth);
+  await zonePage.waitForFunction(() => window.__game.phaseEvents.length >= 1, null, { timeout: 40000, polling: 50 });
+  await zonePage.waitForTimeout(500);
+  await zonePage.screenshot({ path: `${outDir}/smoke-boss-phase.png` });
+  const phase = await zonePage.evaluate(() => {
+    const g = window.__game;
+    const v = [...g.view.byUid.values()][0];
+    return { events: g.phaseEvents.slice(), text: document.querySelector('#hud-boss-phase')?.textContent ?? '', clip: v ? v.anim.clip : null, glow: v ? v.phase : -1 };
+  });
+  results.boss = { boss, phase };
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
@@ -313,7 +346,18 @@ const outDir = process.argv[3] ?? '.';
     dungeon.zone === 'forgotten_dungeon' &&
     dungeon.hud === 'Unutulmuş Zindan' &&
     ['walls', 'arches', 'chains', 'candles', 'flames'].every((n) => dungeon.props.includes(n)) &&
-    dungeon.layout <= 412;
+    dungeon.layout <= 412 &&
+    boss.arena === 'boss_arena' &&
+    boss.zone === 'boss_arena' &&
+    boss.hud === 'Boss Arenası' &&
+    boss.enemy === 'ash_crown' &&
+    boss.bar &&
+    boss.phaseText === 'Faz 1/3' &&
+    ['monoliths', 'monolithRunes', 'ritual', 'moon', 'moonHalo'].every((n) => boss.props.includes(n)) &&
+    boss.layout <= 412 &&
+    phase.events[0] >= 1 &&
+    phase.text === `Faz ${phase.events[phase.events.length - 1] + 1}/3` &&
+    phase.glow >= 1;
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAIL');
   process.exit(ok ? 0 : 1);
 })();

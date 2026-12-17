@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DirectionalLight, Fog, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Vector3 } from 'three';
-import { ARENA_DARK_FOREST, ARENA_DUNGEON, ARENA_GRAVEYARD, ARENAS } from '../../src/data/arenas';
+import { ARENA_BOSS, ARENA_DARK_FOREST, ARENA_DUNGEON, ARENA_GRAVEYARD, ARENAS } from '../../src/data/arenas';
 import { Arena } from '../../src/world/Arena';
 import { buildEnvScene } from '../../src/procgen/env/envMap';
 
@@ -200,6 +200,56 @@ describe('Zindan arenası (Görev 12)', () => {
     arches.getMatrixAt(0, m);
     p.setFromMatrixPosition(m);
     expect(p.x).toBe(0);
+    arena.dispose();
+  });
+});
+
+describe('Boss Arenası (Görev 13)', () => {
+  it('zindan → boss arenası: dekor türleri, tek directional; dekor savaş alanı dışında (ritüel çember hariç), ay sisten bağımsız', () => {
+    const arena = new Arena(ARENA_DUNGEON);
+    arena.load(ARENA_BOSS);
+    expect(arena.props.map((m) => m.name).sort()).toEqual(['candles', 'flames', 'monolithRunes', 'monoliths', 'moon', 'moonHalo', 'ritual', 'rocks']);
+    let dirs = 0;
+    arena.scene.traverse((o) => {
+      if (o instanceof DirectionalLight) dirs++;
+    });
+    expect(dirs).toBe(1);
+    const m = new Matrix4();
+    const p = new Vector3();
+    for (const im of arena.props) {
+      expect(im).toBeInstanceOf(InstancedMesh);
+      if (im.name === 'ritual') continue;
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, m);
+        p.setFromMatrixPosition(m);
+        expect(Math.hypot(p.x, p.z)).toBeGreaterThan(ARENA_BOSS.ground.darkenRadius);
+      }
+      const g = im.geometry;
+      const tris = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+      expect(tris).toBeLessThan(2500);
+    }
+    // Ritüel çember savaş alanını (kahraman + tüm yuvalar) çevreler, zeminin hemen üstünde.
+    const ring = arena.props.find((x) => x.name === 'ritual')!;
+    ring.geometry.computeBoundingBox();
+    expect(ring.geometry.boundingBox!.max.y).toBeLessThan(0.05);
+    const r = ARENA_BOSS.props.ritual!;
+    for (const [x, z] of [ARENA_BOSS.layout.hero, ...ARENA_BOSS.layout.enemies]) expect(Math.hypot(x, z - r.z)).toBeLessThan(r.radius);
+    // Ay ve rünler sisten etkilenmez; ay arka planda (−Z, yüksekte).
+    for (const n of ['moon', 'moonHalo', 'monolithRunes']) {
+      const mat = arena.props.find((x) => x.name === n)!.material as MeshStandardMaterial;
+      expect(mat.fog).toBe(false);
+    }
+    expect(ARENA_BOSS.props.moon!.z).toBeLessThan(-ARENA_BOSS.fog.far);
+    // Monolit rünleri taşlarla aynı matris.
+    const st = arena.props.find((x) => x.name === 'monoliths')!;
+    const ru = arena.props.find((x) => x.name === 'monolithRunes')!;
+    const a = new Matrix4();
+    const b = new Matrix4();
+    for (let i = 0; i < st.count; i++) {
+      st.getMatrixAt(i, a);
+      ru.getMatrixAt(i, b);
+      expect(b.equals(a)).toBe(true);
+    }
     arena.dispose();
   });
 });

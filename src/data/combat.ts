@@ -43,6 +43,11 @@ export const ENEMY_UNITS = {
     stats: { hp: 70, atk: 6, def: 4, atkSpeed: 1.1, critRate: 0.08, critDmg: 1.4 },
     windupMs: 300,
   },
+  /** Kül Tacı (Görev 13): yalnızca Boss Arenası boss'u — yavaş, ağır vuruşlu dev. */
+  ash_crown: {
+    stats: { hp: 150, atk: 11, def: 14, atkSpeed: 0.6, critRate: 0.05, critDmg: 1.6 },
+    windupMs: 650,
+  },
 } as const satisfies Record<EnemyId, UnitDef>;
 
 /** Aşama başına bileşik büyüme: stat × growth^(aşama-1). */

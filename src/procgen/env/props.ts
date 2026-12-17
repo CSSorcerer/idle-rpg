@@ -3,8 +3,10 @@
  * InstancedMesh'ler. Her tür tek draw call (ART_ASSETS §5).
  */
 import {
+  AdditiveBlending,
   BufferAttribute,
   CylinderGeometry,
+  MeshBasicMaterial,
   IcosahedronGeometry,
   InstancedMesh,
   Matrix4,
@@ -20,6 +22,7 @@ import { PeriodicValueNoise } from '../textures/noise';
 import { rootGeometry, treeGeometry } from './trees';
 import { archGeometry, candleGeometry, chainGeometry, flameGeometry, wallGeometry } from './dungeon';
 import { createGroundTextures } from '../textures/groundTexture';
+import { monolithGeometry, monolithRuneGeometry, moonGeometry, ritualCircleGeometry } from './ritual';
 
 /** Gürültüyle ezilmiş, alt yüzü düzleştirilmiş kaya (birim boy ~1 m). */
 export function rockGeometry(seed: number): BufferGeometry {
@@ -161,6 +164,91 @@ export function createArenaProps(def: ArenaDef): ArenaProps {
     out.push(finish(roots));
   }
   out.push(...createDungeonProps(def));
+  out.push(...createRitualProps(def));
+  return out;
+}
+
+/** Boss Arenası dekoru (Görev 13): dikili taşlar + rünleri, ritüel çember, kırmızı ay + hale. */
+function createRitualProps(def: ArenaDef): InstancedMesh[] {
+  const out: InstancedMesh[] = [];
+  const rng = mulberry32(def.seed * 17 + 3);
+  const m = def.props.monoliths;
+  if (m) {
+    const mat = new MeshStandardMaterial({ color: m.color, roughness: 0.9, flatShading: true });
+    mat.name = 'env_monolith';
+    const runeMat = new MeshStandardMaterial({ color: 0x000000, emissive: m.rune, emissiveIntensity: m.runeIntensity, roughness: 1, fog: false });
+    runeMat.name = 'env_monolith_rune';
+    const seed = def.seed + 61;
+    const stones = new InstancedMesh(monolithGeometry(m.height, m.width, seed), mat, m.count);
+    stones.name = 'monoliths';
+    const runes = new InstancedMesh(monolithRuneGeometry(m.height, m.width, seed + 1), runeMat, m.count);
+    runes.name = 'monolithRunes';
+    runes.castShadow = false;
+    const arc = (m.arcDeg * Math.PI) / 180;
+    for (let i = 0; i < m.count; i++) {
+      // −Z merkezli yay (kameranın baktığı yön); ön yüz (+Z yerel) merkeze döner.
+      const a = Math.PI - arc / 2 + (i / Math.max(1, m.count - 1)) * arc + rng.range(-0.06, 0.06);
+      const d = m.ring + rng.range(-0.6, 0.6);
+      _p.set(Math.sin(a) * d, 0, Math.cos(a) * d);
+      _q.setFromAxisAngle(UP, a + Math.PI);
+      const sc = rng.range(0.75, 1.15);
+      _s.set(sc * rng.range(0.85, 1.1), sc, sc);
+      _m.compose(_p, _q, _s);
+      stones.setMatrixAt(i, _m);
+      runes.setMatrixAt(i, _m);
+    }
+    out.push(finish(stones), finish(runes));
+  }
+
+  const r = def.props.ritual;
+  if (r) {
+    // Zemin çıkartması: emissive, gölge yok, zeminle z-fighting'e karşı polygonOffset.
+    const mat = new MeshStandardMaterial({
+      color: 0x000000,
+      emissive: r.color,
+      emissiveIntensity: r.intensity,
+      roughness: 1,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    mat.name = 'env_ritual';
+    const ring = new InstancedMesh(ritualCircleGeometry(r.radius, def.seed + 67), mat, 1);
+    ring.name = 'ritual';
+    ring.castShadow = false;
+    ring.receiveShadow = false;
+    _p.set(0, 0, r.z);
+    _q.identity();
+    _s.set(1, 1, 1);
+    ring.setMatrixAt(0, _m.compose(_p, _q, _s));
+    out.push(finish(ring));
+  }
+
+  const mo = def.props.moon;
+  if (mo) {
+    const g = moonGeometry(mo.radius, mo.color, def.seed + 71);
+    // Gök cismi: ışık/sis almaz, gölge yok; hale toplamsal ve derinlik yazmaz.
+    const discMat = new MeshBasicMaterial({ vertexColors: true, fog: false });
+    discMat.color.setScalar(mo.intensity);
+    discMat.name = 'env_moon';
+    const haloMat = new MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, depthWrite: false, blending: AdditiveBlending });
+    haloMat.name = 'env_moon_halo';
+    const disc = new InstancedMesh(g.disc, discMat, 1);
+    disc.name = 'moon';
+    const halo = new InstancedMesh(g.halo, haloMat, 1);
+    halo.name = 'moonHalo';
+    for (const im of [disc, halo]) {
+      im.castShadow = false;
+      im.receiveShadow = false;
+    }
+    _q.identity();
+    _s.set(1, 1, 1);
+    _p.set(mo.x, mo.y, mo.z);
+    disc.setMatrixAt(0, _m.compose(_p, _q, _s));
+    _p.z -= 0.5;
+    halo.setMatrixAt(0, _m.compose(_p, _q, _s));
+    out.push(finish(disc), finish(halo));
+  }
   return out;
 }
 

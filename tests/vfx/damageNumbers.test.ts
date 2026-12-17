@@ -113,4 +113,17 @@ describe('karakter atlası', () => {
     expect(getGlyphAtlas()).toBe(atlas);
     expect(atlas.advances.length).toBe(GLYPH_ORDER.length);
   });
+
+  it('yığılma (Görev 22): aynı hedefe kısa sürede düşen sayılar üst üste dizilir, süre geçince sıfırlanır', () => {
+    const p = new DamageNumberPool(12, 7, 1);
+    const ys = [0, 1, 2].map(() => p.spawn(1, 2, 3, 10, 'normal').y);
+    expect(ys).toEqual([2, 2 + DAMAGE_NUMBERS.stackStep, 2 + 2 * DAMAGE_NUMBERS.stackStep]);
+    // Başka hedef etkilenmez.
+    expect(p.spawn(-1, 2, 3, 10, 'normal').y).toBe(2);
+    // stackMax katta başa döner.
+    for (let i = 3; i < DAMAGE_NUMBERS.stackMax; i++) p.spawn(1, 2, 3, 10, 'normal');
+    expect(p.spawn(1, 2, 3, 10, 'normal').y).toBe(2);
+    p.update(DAMAGE_NUMBERS.stackWindow + 0.01);
+    expect(p.spawn(1, 2, 3, 10, 'crit').y).toBe(2);
+  });
 });

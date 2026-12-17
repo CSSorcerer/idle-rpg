@@ -82,3 +82,15 @@ export const BOSS_RULES = {
   every: 10,
   timeLimitMs: 30000,
 } as const;
+
+/**
+ * Geri çekilme + otomatik ilerleme (Görev 22). Normal aşamada art arda `deathsToRetreat` ölümde kahraman bir alt
+ * (boss olmayan) aşamaya çekilir ve farm'a geçer (boss başarısızlığı gibi; "İlerle" ile döner). Otomatik ilerleme
+ * (ayar, varsayılan açık): farm sırasında bir aşama temizlenince CP farm başından beri `autoAdvanceCpGain` kat
+ * arttıysa ya da `autoAdvanceMs` savaş süresi geçtiyse yeniden ilerlenir (tools/balance oyuncusunun kuralı).
+ */
+export const RETREAT_RULES = {
+  deathsToRetreat: 3,
+  autoAdvanceCpGain: 1.03,
+  autoAdvanceMs: 10 * 60 * 1000,
+} as const;

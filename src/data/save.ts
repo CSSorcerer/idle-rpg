@@ -6,6 +6,13 @@ export const SAVE_RULES = {
   dbName: 'dark-idle',
   storeName: 'kv',
   key: 'save',
+  /**
+   * Görev 22: son başarılı yüklemenin kopyası (bozuk kayıtta geri dönülür), okunamayan kaydın saklandığı anahtar
+   * (üzerine yazılmaz, kullanıcı/destek için) ve sayfa kapanırken eşzamanlı yazılan acil kopya (localStorage anahtarı).
+   */
+  backupKey: 'save.bak',
+  corruptKey: 'save.corrupt',
+  emergencyKey: 'dark-idle:save.emergency',
   /** Otomatik kayıt aralığı (ms). */
   autosaveMs: 30_000,
 } as const;

@@ -4,34 +4,24 @@
 
 ---
 
-## ⏸ v0.1 kontrol noktası (ROADMAP Milestone B sonu) — kullanıcı gerektirir
+## ✅ Kod görevleri bitti (ROADMAP #1–#22)
 
-Görev 11 ile v0.1'in kod görevleri bitti. Kontrol noktası **kullanıcının telefonda test etmesini** gerektirir:
-- Telefonda tarayıcıda 30+ dk kesintisiz oynanabilirlik (Kül Köyü → Karanlık Orman geçişi dahil), kayıt/yükleme, çevrimdışı ödül.
-- FPS ölçümü (low ≥30 FPS hedefi, `?debug` stats paneli), ısınma/takılma (özellikle bölge geçişindeki ortam üretimi).
-- Görsel onaylar **ertelendi** (kullanıcı kararı 2026-12-16): proje sonunda toplu yapılacak. ART_ASSETS'teki `geçici-kalite` kalemleri o zaman gözden geçirilecek.
-- Ön koşul: Pages ayarları (depo açık + Pages kaynağı Actions + varsayılan dal `main`) ve PR zincirinin (`#2 ← … ← #21 ← #22 ← Görev 21 PR`) `main`e birleşmesi kullanıcıda bekliyor.
-- Görev 19 ile **Android APK** de denenebilir: CI `android` işinin `idle-rpg-debug-apk` artefaktı (adımlar PROJECT_STATE "Cihaz testi"). Cihazda FPS/ısınma ölçümü, geri tuşu, güvenli alan, arka plan → dönüş ödülü kullanıcıda bekliyor.
-- Görev 20 ile **gerçek IAP/reklam** kodu hazır ama yer tutucu kimliklerle: Play Console/AdMob kurulumu, UMP mesajı, gizlilik politikası URL'si, imzalı sürüm ve cihazda satın alma/reklam denemesi kullanıcıda (liste: PROJECT_STATE "Yayın için yapılacaklar").
-
-- Görev 21 ile **denge** değişti (sim: bölge 2 ilk ~20 aktif dk, zindan 1. gün, gün 3'te yavaşlama; `npm run balance`). Telefonda ilk oturum hissi (zorluk, ölüm sıklığı, geliştirme maliyeti) kullanıcı testinde doğrulanmalı.
-
-Bu madde kod oturumu değildir; kullanıcı sonucu bildirene kadar sıradaki kod görevi aşağıdadır.
+Görev 22 (cila, onboarding, hata düzeltme) ile ROADMAP'teki tüm kod görevleri tamamlandı. Kalan işlerin hepsi
+**kullanıcı** gerektirir (telefon/cihaz testi, toplu onaylar, hesaplar, GitHub ayarları). Yeni kod görevi, kullanıcı
+aşağıdaki kontrol listesinden sonuç/karar bildirene kadar yoktur; bildirilen sorunlar yeni görev olarak buraya yazılır.
 
 ---
 
-## ▶ Görev 22: Cila, onboarding/tutorial, hata düzeltme (ROADMAP #22)
+## ⏸ Kullanıcı kontrol listesi (sırayla)
 
-**Claude'a talimat (kopyala-yapıştır):**
-> CLAUDE.md, PROJECT_STATE.md ve SESSION_QUEUE.md'yi oku. SESSION_QUEUE.md'deki Görev 22'yi yap. GAME_DESIGN.md'den yalnızca §1 (çekirdek döngü) ve §4 (savaş) bölümlerine bak. Bitince dur ve rapor ver.
-
-**Kapsam:** (1) **Onboarding:** ilk açılışta kısa, atlanabilir ipuçları (veri `src/data/ui.ts`; kayıtta "görüldü" bayrakları — isteğe bağlı alan, kayıt sürümü artmaz): otomatik savaş/ganimet, ilk eşya kuşanma, ilk geliştirme, ilk yetenek puanı, boss'a meydan okuma, çevrimdışı ödül. Tetikler sim olaylarından (`hero:levelup`, `loot:drop`, `stage:fail` boss…); UI yalnız okur. (2) **Görev 21 bilinenleri:** normal aşamada art arda N ölümde (veri) otomatik bir alt aşamaya çekilip farm (boss başarısızlığı gibi) + "Boss'a meydan oku"ya benzer "İlerle" düğmesi; isteğe bağlı otomatik boss/ilerleme denemesi (ayar, CP artışı veya süre kuralı — `tools/balance` oyuncusundaki kural). Denge simülasyonu (`npm run balance`) bu değişiklikten sonra yeniden çalıştırılsın, `tests/tools/balance.test.ts` aralıkları geçsin; değişen sonuçlar PROJECT_STATE "Denge (Görev 21)" tablosuna işlensin. (3) **Hata düzeltme / cila:** PROJECT_STATE "Bilinen sorunlar"dan küçük, kodla çözülebilir olanlar (ör. seviye atlama görsel/işitsel geri bildirimi, debug panelinin örttüğü alanlar) — her biri testli. Testler: onboarding durum makinesi (saf TS), geri çekilme kuralı sim testi (fastForward ≡ runTicks korunur), UI köprüsü. Kayıt biçimi geriye uyumlu.
-
-**Onaylar ertelendi (kullanıcı kararı 2026-12-16):** Görsel/işitsel onaylar projenin sonunda toplu yapılacak. Onay bekleme; ART_ASSETS'te `geçici-kalite` işaretle, ROADMAP'te "🟡 kod ✅, onay bekliyor" yaz ve sıradaki göreve geç.
-
-**Not:** Pages ayarları (depo açık + Pages kaynağı Actions + varsayılan dal `main`) kullanıcıda bekliyor.
+1. **PR zincirini `main`e sırayla birleştir:** `#2 ← … ← #22 (claude/iap-20) ← #23 (claude/balance-21) ← Görev 22 PR (claude/polish-22)`. Her PR bir öncekinin dalını taban alır; en eskiden başlayarak birleştir (birleşince sonrakinin tabanı `main`e çevrilir), her adımda CI (build + android) yeşil olmalı.
+2. **GitHub ayarları:** varsayılan dal `main` (Settings → Branches); depo herkese açık + Pages kaynağı "GitHub Actions" (Settings → Pages). `main`e push → `deploy-pages.yml` yayınlar.
+3. **v0.1 kontrol noktası (telefon, tarayıcı):** 30+ dk kesintisiz oyun (Kül Köyü → Karanlık Orman geçişi), kayıt/yükleme (sekmeyi kapat-aç), çevrimdışı ödül (2+ dk sonra dönüş ekranı), FPS (`?debug`, low ≥30 FPS), ısınma/takılma (özellikle bölge geçişi). Görev 21–22 dengesi: ilk oturum hissi (zorluk, ölüm sıklığı, geri çekilme + "İlerle", geliştirme maliyeti), ipucu kartlarının anlaşılırlığı.
+4. **Android cihaz testi:** CI `android` işinin `idle-rpg-debug-apk` artefaktını kur (adımlar PROJECT_STATE "Cihaz testi"): FPS/ısınma, geri tuşu, güvenli alan/çentik, arka plan → dönüş ödülü, 30 FPS seçeneği. Sonucu PROJECT_STATE'e yazdır.
+5. **Toplu görsel/işitsel onay:** ART_ASSETS.md §8'deki tüm `geçici-kalite` kalemleri (karakterler, düşmanlar, kurt, boss'lar, animasyonlar, arenalar/dekor, hasar sayıları, VFX/nadirlik efektleri, post-fx, sesler/müzik, UI ekranları, Görev 22 ipucu kartı/seviye efekti). Onaylananlar `nihai`, reddedilenler yeni görev olarak buraya.
+6. **Yayın için hesap/kimlikler** (PROJECT_STATE "Yayın için yapılacaklar"): Google Play Console geliştirici hesabı + uygulama kaydı; abonelik + başlangıç paketi ürünleri → kimlikleri `src/data/shop.ts` `STORE_PRODUCTS`a; AdMob hesabı + uygulama/ödüllü reklam birimi kimlikleri (`data/shop` + `android` manifest); UMP onay mesajı; gizlilik politikası URL'si (`STORE_RULES.privacyPolicyUrl`); sürüm imzalama anahtarı (keystore) + imzalı AAB; cihazda gerçek satın alma/reklam denemesi (lisans test hesabı).
 
 ---
 
 ## Sonraki (özet)
-- Görev 22 sonrası: ROADMAP'te Milestone D'nin sonu; ardından proje sonu toplu onaylar (ART_ASSETS `geçici-kalite` kalemleri) ve v0.1/v1.0 kullanıcı testleri.
+- Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).

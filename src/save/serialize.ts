@@ -4,7 +4,7 @@
 import { SLOTS, type SlotId } from '../data/items';
 import { Combat, type CombatOptions } from '../sim/Combat';
 import type { Item } from '../sim/items';
-import { SAVE_VERSION, defaultSettings, sanitizeGraphics, type SaveData, type SaveSettings } from './schema';
+import { SAVE_VERSION, defaultSettings, sanitizeGameplay, sanitizeGraphics, type SaveData, type SaveSettings } from './schema';
 import { defaultEconomy, type EconomyState } from '../sim/economy';
 import { defaultShop, type ShopState } from '../sim/shop';
 
@@ -27,7 +27,7 @@ export function snapshot(c: Combat, now: number, settings: SaveSettings = defaul
     heroLevel: c.hero.level,
     heroXp: c.heroXp,
     skills: c.skills.toJSON(),
-    settings: { audio: { ...settings.audio }, graphics: sanitizeGraphics(settings.graphics) },
+    settings: { audio: { ...settings.audio }, graphics: sanitizeGraphics(settings.graphics), gameplay: sanitizeGameplay(settings.gameplay) },
     economy: {
       diamonds: economy.diamonds,
       login: { ...economy.login },

@@ -55,6 +55,8 @@ export const UI_RULES = {
   toastMax: 3,
   /** HP bu oranın altına inince bar kırmızı yanıp söner. */
   lowHpRatio: 0.3,
+  /** Seviye atlama bildirimi rengi (Görev 22). */
+  levelUpColor: '#ffc94a',
 } as const;
 
 /** Dönüş ekranı metinleri (Görev 8). */
@@ -243,4 +245,69 @@ export const SHOP_TEXT = {
   privacyPolicy: 'Gizlilik politikası',
   privacySoon: 'Gizlilik politikası (yakında)',
   privacyOptions: 'Reklam gizlilik seçenekleri',
+} as const;
+
+/**
+ * Onboarding ipuçları (Görev 22): ilk açılışta kısa, atlanabilir kartlar. Sıra = öncelik (aynı anda tetiklenirse).
+ * Tetikler `ui/onboarding.ts` içinde sim olaylarından eşlenir; görüldü bayrakları kayıtta (`settings.gameplay.tips`).
+ */
+export const TIP_IDS = ['autoBattle', 'loot', 'upgrade', 'skill', 'boss', 'retreat', 'offline'] as const;
+export type TipId = (typeof TIP_IDS)[number];
+
+export const TIPS: Record<TipId, { title: string; text: string }> = {
+  autoBattle: {
+    title: 'Otomatik savaş',
+    text: 'Kahramanın kendi kendine savaşır. Düşmanlar altın, XP ve eşya düşürür; hepsi otomatik toplanır.',
+  },
+  loot: {
+    title: 'İlk eşya',
+    text: 'Eşyalar Envanter’e düşer. "Otomatik kuşan" açıkken daha güçlüsü kendiliğinden giyilir; bir eşyaya dokunup elle de kuşanabilirsin.',
+  },
+  upgrade: {
+    title: 'Geliştirme',
+    text: 'Altın birikiyor: Envanter’de kuşanılmış bir eşyaya dokun ve "Geliştir" ile güçlendir.',
+  },
+  skill: {
+    title: 'Yetenek puanı',
+    text: 'Seviye atladın! Her seviye 1 yetenek puanı verir — Yetenek sekmesinden harca.',
+  },
+  boss: {
+    title: 'Boss',
+    text: 'Boss’u yenemedin; bir önceki aşamada güç topluyorsun. Hazır olunca "Boss’a meydan oku"ya bas.',
+  },
+  retreat: {
+    title: 'Geri çekilme',
+    text: 'Üst üste yenildin: bir aşama geri çekildin. Güçlenince "İlerle" ile tekrar dene (Ayarlar’daki otomatik ilerleme bunu kendisi yapar).',
+  },
+  offline: {
+    title: 'Çevrimdışı ödül',
+    text: 'Oyun kapalıyken de savaşırsın; döndüğünde birikenleri toplarsın.',
+  },
+};
+
+export const TIP_RULES = {
+  /** "Geliştirme" ipucu bu aşama ilk kez temizlenince. */
+  upgradeAfterStage: 3,
+} as const;
+
+/** Onboarding / ilerleme düğmeleri / oynanış ayarları metinleri (Görev 22). */
+export const ONBOARDING_TEXT = {
+  ok: 'Anladım',
+  skipAll: 'İpuçlarını kapat',
+  advance: 'İlerle',
+  challengeBoss: 'Boss’a meydan oku',
+  farming: 'Farm',
+  levelUp: (n: number) => `Seviye ${n}!`,
+  levelUpSub: (points: number) => (points > 0 ? `${points} yetenek puanı` : ''),
+  settingsTitle: 'Oynanış',
+  autoAdvance: 'Otomatik ilerleme',
+  autoAdvanceHint: 'Farm sırasında güçlenince (veya 10 dk sonra) yeniden ilerlemeyi dener.',
+  resetTips: 'İpuçlarını yeniden göster',
+} as const;
+
+/** Kayıt uyarıları (Görev 22). */
+export const SAVE_TEXT = {
+  restoredBackup: 'Kayıt okunamadı — son yedekten yüklendi',
+  corruptNewGame: 'Kayıt okunamadı — yeni oyun başladı (eski kayıt saklandı)',
+  sub: 'Ayrıntı: konsol',
 } as const;

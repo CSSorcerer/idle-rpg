@@ -43,7 +43,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 | 19 | Capacitor Android paketi + cihaz performans testi | 🟡 kod ✅ (test + smoke ✅), APK CI'de derleniyor ✅, cihaz testi kullanıcıda bekliyor |
 | 20 | Gerçek IAP/reklam eklentileri | 🟡 kod ✅ (test + smoke ✅), yer tutucu kimlikler / cihaz testi kullanıcıda bekliyor |
 | 21 | Denge geçişi (ilk 3 gün oyun süresi simülasyonu) | 🟡 kod ✅ (denge sim aracı `npm run balance` + hedef testleri + smoke ✅), oyun hissi telefonda kullanıcı testinde doğrulanacak |
-| 22 | Cila, onboarding/tutorial, hata düzeltme | ⬜ |
+| 22 | Cila, onboarding/tutorial, hata düzeltme | 🟡 kod ✅ (onboarding + geri çekilme/otomatik ilerleme + kayıt yedeği + test/smoke ✅), ipucu kartı/efekt görünümü onay bekliyor |
 
 ## v0.1 kapsamı (ilk oynanabilir sürüm)
 **Var:** 1 kahraman (savaşçı), 2 bölge × 10 aşama, 2 boss, ~6 düşman türü, 5 ekipman yuvası, 6 nadirlik, ekipman geliştirme, seviye, 3 yetenek, çevrimdışı ödül, kayıt, low/high kalite, FPS paneli.

@@ -20,6 +20,9 @@ export interface DamageNumber {
   color: number;
   age: number;
   life: number;
+  /** Hedef çapası (kaymasız doğuş noktası; yığılma için, Görev 22). */
+  ax: number;
+  az: number;
   /** Doğuş konumu (dünya). */
   x: number;
   y: number;
@@ -87,7 +90,7 @@ export class DamageNumberPool {
   ) {
     this.rng = mulberry32(seed);
     for (let i = 0; i < capacity; i++) {
-      this.items.push({ active: false, kind: 'normal', color: 0xffffff, age: 0, life: 1, x: 0, y: 0, z: 0, glyphs: new Uint8Array(maxGlyphs), len: 0, serial: 0 });
+      this.items.push({ active: false, kind: 'normal', color: 0xffffff, age: 0, life: 1, ax: 0, az: 0, x: 0, y: 0, z: 0, glyphs: new Uint8Array(maxGlyphs), len: 0, serial: 0 });
     }
   }
 
@@ -108,13 +111,21 @@ export class DamageNumberPool {
       if (it.serial < oldest.serial) oldest = it;
     }
     const it = slot ?? oldest;
+    // Yığılma (Görev 22): aynı hedefte kısa süre önce doğan sayılar varsa yeni sayı bir kat yukarıda başlar.
+    let stack = 0;
+    for (const o of this.items) {
+      if (o === it || !o.active || o.age >= DAMAGE_NUMBERS.stackWindow) continue;
+      if (Math.abs(o.ax - x) < 1e-3 && Math.abs(o.az - z) < 1e-3) stack++;
+    }
     it.active = true;
+    it.ax = x;
+    it.az = z;
     it.kind = kind;
     it.color = color;
     it.age = 0;
     it.life = isCritKind(kind) ? DAMAGE_NUMBERS.critLife : DAMAGE_NUMBERS.life;
     it.x = x + (this.rng.next() * 2 - 1) * DAMAGE_NUMBERS.jitter;
-    it.y = y;
+    it.y = y + (stack % DAMAGE_NUMBERS.stackMax) * DAMAGE_NUMBERS.stackStep;
     it.z = z;
     it.len = formatAmount(amount, it.glyphs);
     it.serial = ++this.serial;

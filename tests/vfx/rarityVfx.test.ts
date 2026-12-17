@@ -212,4 +212,20 @@ describe('olay → efekt (RarityVfx)', () => {
     expect(RARITIES.length).toBe(6);
     view.dispose();
   });
+
+  it('aynı kaynaktan art arda düşüşler yana dizilir (Görev 22: boss 2 eşya üst üste binmez)', () => {
+    const bus = new EventBus<GameEvents>();
+    const { hero } = heroWithRune();
+    const fx = new RarityVfx(bus, hero, { sourcePosition: (uid, out) => (out.set(uid, 0, -3), true) });
+    for (let i = 0; i < 3; i++) bus.emit('loot:drop', { source: 4, item: item('epic'), outcome: 'stored' });
+    bus.emit('loot:drop', { source: 6, item: item('epic'), outcome: 'stored' });
+    fx.update(0.016);
+    expect(fx.beamCount).toBe(4);
+    const xs = [0, 1, 2, 3].map((i) => fx.beams.x[i]!);
+    const S = RARITY_VFX.beam.spread;
+    expect(xs[0]).toBeCloseTo(4);
+    expect(xs[1]).toBeCloseTo(4 + S);
+    expect(xs[2]).toBeCloseTo(4 - S);
+    expect(xs[3]).toBeCloseTo(6); // yeni kaynak kendi yerinde
+  });
 });

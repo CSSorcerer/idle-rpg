@@ -358,8 +358,9 @@ const outDir = process.argv[3] ?? '.';
     return { arena: g.arena.def.id, events: g.zoneEvents, hud: document.querySelector('#hud-zone').textContent, fov: g.rig.camera.fov };
   });
   trans.card = fadeCard;
-  // Zindan (Görev 12): ?stage=21 → zindan arenası + HUD adı.
-  await zonePage.goto(`${base}?debug&stage=21&seed=4`);
+  // Zindan (Görev 12): ?stage=21 → zindan arenası + HUD adı. Görev 22: Sv 1 kahraman 21'de art arda ölüp geri
+  // çekileceğinden (ormana döner) güçlü kahramanla (?level=300).
+  await zonePage.goto(`${base}?debug&stage=21&seed=4&level=300`);
   await zonePage.waitForFunction(() => window.__game && window.__game.combat.wave > 0, null, { timeout: 15000 });
   await zonePage.waitForTimeout(3000);
   await zonePage.screenshot({ path: `${outDir}/smoke-zone-dungeon.png` });
@@ -475,7 +476,9 @@ const outDir = process.argv[3] ?? '.';
     for (const el of document.querySelectorAll('#ui-app *')) {
       const r = el.getBoundingClientRect();
       if (r.width === 0) continue;
-      if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.top < -0.5) bad.push(el.className || el.tagName);
+      // Kaydırılabilir sayfa içeriği (Görev 22: Ayarlar kaydırılır) yalnız yatayda denetlenir.
+      const vert = !el.closest('.settings-screen > *');
+      if (r.left < -0.5 || r.right > innerWidth + 0.5 || (vert && (r.bottom > innerHeight + 0.5 || r.top < -0.5))) bad.push(el.className || el.tagName);
     }
     const nav = rect('.nav');
     const btn = rect('.nav-btn');
@@ -559,6 +562,38 @@ const outDir = process.argv[3] ?? '.';
   const confirmOpened = !!(await zonePage.$('#shop-confirm'));
   await zonePage.evaluate(() => (window.__game.ui.storeStatus.value = { purchases: 'ready', ads: 'ready', privacyOptions: false }));
   results.store = { privacy, storeWeb, storeOff, confirmOpened, busy: await zonePage.evaluate(() => window.__game.ui.shopBusy.value) };
+
+  // Görev 22: yeni oyunda ipucu kartı (savaşta, menünün üstünde) → Anladım / kapat; Ayarlar'da otomatik ilerleme;
+  // zayıf kahraman art arda ölünce geri çekilir → "İlerle" düğmesi → farm biter.
+  await zonePage.goto(`${base}?debug&nosave&seed=3`);
+  await zonePage.waitForSelector('#tip-card', { timeout: 20000 });
+  const tipA = await zonePage.evaluate(() => {
+    const c = document.querySelector('#tip-card').getBoundingClientRect();
+    const nav = document.querySelector('.nav').getBoundingClientRect();
+    return { id: document.querySelector('#tip-card').dataset.tip, bottom: c.bottom, navTop: nav.top, left: c.left, right: c.right };
+  });
+  await zonePage.screenshot({ path: `${outDir}/smoke-tip.png` });
+  await zonePage.click('#tip-ok');
+  await zonePage.waitForTimeout(150);
+  const tipB = await zonePage.evaluate(() => ({ seen: [...window.__game.onboarding.toJSON()], cur: window.__game.onboarding.current }));
+  if (await zonePage.$('#tip-skip')) await zonePage.click('#tip-skip');
+  await zonePage.evaluate(() => window.__game.onboarding.skipAll());
+  await zonePage.waitForTimeout(100);
+  const tipGone = !(await zonePage.$('#tip-card'));
+  await zonePage.click('button[data-tab="settings"]');
+  await zonePage.click('#set-auto-advance');
+  const autoOff = await zonePage.evaluate(() => window.__game.combat.autoAdvance);
+  await zonePage.click('#set-auto-advance');
+  const autoOn = await zonePage.evaluate(() => window.__game.combat.autoAdvance);
+  await zonePage.click('button[data-tab="battle"]');
+  await zonePage.goto(`${base}?debug&stage=8&seed=3&notips`);
+  await zonePage.waitForFunction(() => window.__game && window.__game.combat.counters.retreats > 0, null, { timeout: 120000 }).catch(() => {});
+  await zonePage.waitForTimeout(200);
+  const retreat = await zonePage.evaluate(() => ({ stage: window.__game.combat.stage, farming: window.__game.combat.farming, btn: document.querySelector('#hud-advance')?.textContent ?? '' }));
+  await zonePage.screenshot({ path: `${outDir}/smoke-retreat.png` });
+  if (retreat.btn) await zonePage.click('#hud-advance');
+  retreat.after = await zonePage.evaluate(() => window.__game.combat.farming);
+  results.g22 = { tipA, tipB, tipGone, autoOff, autoOn, retreat };
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
@@ -566,7 +601,20 @@ const outDir = process.argv[3] ?? '.';
   const ec = results.economy;
   const pf = results.platform;
   const st = results.store;
+  const g22 = results.g22;
   const ok =
+    g22.tipA.id === 'autoBattle' &&
+    g22.tipA.bottom <= g22.tipA.navTop &&
+    g22.tipA.left >= 0 &&
+    g22.tipA.right <= 412 &&
+    g22.tipB.seen.includes('autoBattle') &&
+    g22.tipGone &&
+    g22.autoOff === false &&
+    g22.autoOn === true &&
+    g22.retreat.stage === 7 &&
+    g22.retreat.farming === true &&
+    g22.retreat.btn === 'İlerle' &&
+    g22.retreat.after === false &&
     errors.length === 0 &&
     st.privacy.disabled &&
     st.privacy.h >= 44 &&

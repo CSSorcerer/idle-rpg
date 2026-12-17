@@ -231,7 +231,7 @@ describe('Combat akışı', () => {
     while (c.counters.heroDeaths === 0 && c.ticks < 5000) c.step();
     expect(c.counters.heroDeaths).toBe(1);
     const fail = log.find((e) => e.type === 'stage:fail');
-    expect(fail?.p).toEqual({ stage: 9, reason: 'hero-death', nextStage: 9 });
+    expect(fail?.p).toEqual({ stage: 9, reason: 'hero-death', nextStage: 9, retreat: false });
     expect(log.some((e) => e.type === 'combat:despawn')).toBe(true);
     expect(c.phase).toBe('wait');
     expect(c.enemyCount).toBe(0);
@@ -254,7 +254,7 @@ describe('Combat akışı', () => {
     c.hero.hp = c.hero.maxHp = 1e9;
     c.runTicks(BOSS_RULES.timeLimitMs / 100);
     const fail = log.find((e) => e.type === 'stage:fail');
-    expect(fail?.p).toEqual({ stage: 10, reason: 'boss-timeout', nextStage: 9 });
+    expect(fail?.p).toEqual({ stage: 10, reason: 'boss-timeout', nextStage: 9, retreat: false });
     expect(c.farming).toBe(true);
     expect(c.stage).toBe(9);
     // Farm: aşama 9 temizlenince 9'da kalır.

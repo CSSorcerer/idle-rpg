@@ -11,9 +11,9 @@ import { ARENAS, type ArenaDef } from './data/arenas';
 import { zoneById, zoneForStage } from './sim/zones';
 import { ZoneTransition } from './world/ZoneTransition';
 import { StatsPanel } from './debug/StatsPanel';
-import { connectUi, createCommands, createUiState } from './ui/state';
+import { connectOnboardingUi, connectUi, createCommands, createUiState } from './ui/state';
 import { mountUi } from './ui/App';
-import { SaveManager } from './save/SaveManager';
+import { SaveManager, type LoadResult } from './save/SaveManager';
 import { memoryStore, openStore } from './save/storage';
 import { restoreCombat } from './save/serialize';
 import { applyOffline, estimateOffline, offlineElapsedMs } from './sim/offline';
@@ -29,7 +29,7 @@ import { Economy, trackEconomy } from './sim/economy';
 import { killGold } from './sim/loot';
 import { connectEconomyUi, connectShopUi, pushToast, type ShopCommands } from './ui/state';
 import { createRealCommands, restorePurchases, type FlowCtx } from './platform/purchaseFlow';
-import { SHOP_TEXT, UI_RULES } from './data/ui';
+import { SAVE_TEXT, SHOP_TEXT, TIP_IDS, UI_RULES } from './data/ui';
 import { STORE_RULES } from './data/shop';
 import { Shop } from './sim/shop';
 import type { AdProvider, PurchaseProvider } from './platform/purchases';
@@ -39,7 +39,8 @@ import { backAction } from './platform/backButton';
 import { bindNativeLifecycle, type NativeApp } from './platform/lifecycle';
 import { AutoQualityProbe } from './render/autoQuality';
 import { AUTO_QUALITY, type FpsCap } from './data/platform';
-import { sanitizeGraphics, type GraphicsSettings } from './save/schema';
+import { sanitizeGameplay, sanitizeGraphics, type GraphicsSettings } from './save/schema';
+import { Onboarding, connectOnboarding } from './ui/onboarding';
 import type { OfflineEstimate, OfflineReward } from './sim/offline';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -58,11 +59,20 @@ const numParam = (k: string, d: number): number => {
 // Kayıt (Görev 8, TD-05): ?seed/?stage/?level/?anim/?nosave → kayıt kapalı (okuma/yazma yok), ?reset → kaydı sil.
 // ?level=<n> başlangıç kahraman seviyesi (debug; boss aşaması ekran görüntüsü / smoke, Görev 13).
 const saveOff = ['seed', 'stage', 'level', 'anim', 'nosave'].some((k) => params.has(k));
-const saves = new SaveManager(saveOff ? memoryStore() : await openStore());
+// Acil eşzamanlı kopya (Görev 22): sayfa kapanırken IndexedDB yazımı yetişmezse localStorage'daki kopya kullanılır.
+const syncStorage = ((): Storage | null => {
+  try {
+    return saveOff ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+})();
+const saves = new SaveManager(saveOff ? memoryStore() : await openStore(), undefined, syncStorage);
 saves.enabled = !saveOff;
 if (params.has('reset')) await saves.clear();
-const loaded = saveOff ? { save: null, error: null } : await saves.load();
-if (loaded.error) console.warn('Kayıt okunamadı, yeni oyun:', loaded.error);
+const loaded: LoadResult = saveOff ? { save: null, error: null, source: null } : await saves.load();
+if (loaded.error) console.warn(`Kayıt okunamadı (${loaded.source ? `${loaded.source} kopyasından yüklendi` : 'yeni oyun'}):`, loaded.error);
+else if (loaded.source === 'emergency') console.info('Kayıt: sayfa kapanırken yazılan acil kopya daha yeni — o yüklendi.');
 
 // Kalite (TD-10, Görev 19): ?q=<seviye> zorlar (debug/smoke); yoksa kullanıcı seçimi (kayıt) → önceki otomatik
 // sonuç → ilk açılışta kısa FPS ölçümü (AutoQualityProbe; kullanıcı seçimi ölçümü iptal eder).
@@ -125,7 +135,12 @@ const audio = new AudioDirector(audioBackend);
 let audioSettings: AudioSettings = sanitizeAudio(loaded.save?.settings.audio);
 audio.applySettings(audioSettings);
 audio.connect(bus);
-saves.settings = () => ({ audio: { ...audioSettings }, graphics: { ...graphics } });
+// Oynanış (Görev 22): otomatik ilerleme + onboarding ipuçları (kayıtta `settings.gameplay`).
+const gameplay = sanitizeGameplay(loaded.save?.settings.gameplay);
+combat.autoAdvance = gameplay.autoAdvance;
+const onboarding = new Onboarding(params.has('notips') ? TIP_IDS : gameplay.tips);
+connectOnboarding(bus, onboarding);
+saves.settings = () => ({ audio: { ...audioSettings }, graphics: { ...graphics }, gameplay: { autoAdvance: combat.autoAdvance, tips: onboarding.toJSON() } });
 let audioSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Ekonomi (Görev 17): elmas + günlük giriş + günlük görevler. Saat dışarıdan (Date.now); kayıtta (v5).
@@ -209,7 +224,25 @@ const commands = createCommands(
     },
   },
   setGraphics,
+  {
+    ...connectOnboardingUi(uiState, onboarding, saveSoon),
+    setAutoAdvance: (on) => {
+      combat.autoAdvance = on;
+      uiState.autoAdvance.value = on;
+      saveSoon();
+    },
+  },
 );
+uiState.autoAdvance.value = combat.autoAdvance;
+if (loaded.error) {
+  pushToast(uiState, {
+    id: 4_000_000,
+    text: loaded.save ? SAVE_TEXT.restoredBackup : SAVE_TEXT.corruptNewGame,
+    sub: SAVE_TEXT.sub,
+    color: SHOP_TEXT.noticeColor,
+    until: performance.now() + UI_RULES.toastMs * 3,
+  });
+}
 const econSource = { econ: economy, now: econNow, goldUnit };
 connectEconomyUi(bus, uiState, econSource);
 
@@ -317,6 +350,7 @@ const grantOffline = (ms: number, capMs: number = shop.offlineCapMs(econNow())):
   if (est.kills === 0) return;
   lastOffline = est;
   uiState.offline.value = applyOffline(est, combat.inventory, combat.loot, combat);
+  onboarding.trigger('offline');
   economy.recordOffline(est.kills, econNow());
   saveSoon();
 };
@@ -405,7 +439,7 @@ if (isNative()) {
 if (!debug) stats.el.style.display = 'none';
 if (debug) {
   (window as unknown as { __game: unknown }).__game = {
-    renderer, loop, setQuality, setGraphics, get probe() { return probe; }, get graphics() { return graphics; }, back: onBack, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock, shop, shopCommands, providers, restoreStore,
+    renderer, loop, setQuality, setGraphics, get probe() { return probe; }, get graphics() { return graphics; }, back: onBack, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock, shop, shopCommands, providers, restoreStore, onboarding,
     audio: { director: audio, backend: audioBackend, setAudio, get settings() { return audioSettings; } },
     /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
     grantOffline: (sec: number) => grantOffline(sec * 1000),

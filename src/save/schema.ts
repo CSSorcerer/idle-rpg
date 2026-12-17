@@ -15,6 +15,7 @@ import { SHOP_RULES, STORE_RULES } from '../data/shop';
 import { defaultShop, type ShopState } from '../sim/shop';
 import { isQualityLevel, type QualityLevel } from '../render/QualitySettings';
 import { FPS_CAPS, type FpsCap } from '../data/platform';
+import { TIP_IDS, type TipId } from '../data/ui';
 
 export const SAVE_VERSION = 7;
 
@@ -64,12 +65,32 @@ export interface GraphicsSettings {
 
 export const defaultGraphics = (): GraphicsSettings => ({ quality: 'auto', autoLevel: null, fpsCap: 60 });
 
+/**
+ * Oynanış ayarları (Görev 22, v7 içinde isteğe bağlı alan — sürüm artmadı; yoksa varsayılan).
+ * `autoAdvance`: farm'dan otomatik ilerleme; `tips`: görülen onboarding ipuçları.
+ */
+export interface GameplaySettings {
+  autoAdvance: boolean;
+  tips: TipId[];
+}
+
+export const defaultGameplay = (): GameplaySettings => ({ autoAdvance: true, tips: [] });
+
+/** Oynanış ayarlarını doğrula; bozuk alan varsayılana düşer, bilinmeyen ipucu kimliği atılır (kayıt reddedilmez). */
+export function sanitizeGameplay(x: unknown): GameplaySettings {
+  const d = defaultGameplay();
+  if (!isObj(x)) return d;
+  const tips = Array.isArray(x.tips) ? TIP_IDS.filter((id) => (x.tips as unknown[]).includes(id)) : d.tips;
+  return { autoAdvance: typeof x.autoAdvance === 'boolean' ? x.autoAdvance : d.autoAdvance, tips };
+}
+
 export interface SaveSettings {
   audio: AudioSettings;
   graphics?: GraphicsSettings;
+  gameplay?: GameplaySettings;
 }
 
-export const defaultSettings = (): SaveSettings => ({ audio: { ...AUDIO_DEFAULTS }, graphics: defaultGraphics() });
+export const defaultSettings = (): SaveSettings => ({ audio: { ...AUDIO_DEFAULTS }, graphics: defaultGraphics(), gameplay: defaultGameplay() });
 
 /** Grafik ayarlarını doğrula; eksik/bozuk alan varsayılana düşer (ayar yüzünden kayıt reddedilmez). */
 export function sanitizeGraphics(x: unknown): GraphicsSettings {
@@ -298,7 +319,7 @@ function validSettings(x: unknown): SaveSettings {
     if (v > 1) throw new SaveError(`ses: ${k}`);
     return v;
   };
-  return { audio: { master: lvl('master'), music: lvl('music'), sfx: lvl('sfx'), muted: bool(a, 'muted') }, graphics: sanitizeGraphics(x.graphics) };
+  return { audio: { master: lvl('master'), music: lvl('music'), sfx: lvl('sfx'), muted: bool(a, 'muted') }, graphics: sanitizeGraphics(x.graphics), gameplay: sanitizeGameplay(x.gameplay) };
 }
 
 /** Yetenek rank'ları: bilinmeyen kimlik / geçersiz rank / bütçe aşımı → SaveError. */

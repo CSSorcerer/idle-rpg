@@ -209,6 +209,9 @@ export class RarityVfx {
   private readonly motes = new RateAccumulator();
   private auraDef: AuraDef | null = null;
   private heroDrops = 0;
+  /** Aynı kaynaktan art arda düşüşler (Görev 22): sütunlar yana dizilir (boss 2 eşya üst üste binmesin). */
+  private lastSource = -1;
+  private sourceRepeat = 0;
   /** Kahramanın rün malzemesi yuvaları: [mesh, malzeme dizisindeki indeks, özgün, mythic]. */
   private readonly runeSlots: { mesh: Mesh; index: number; base: Material; mythic: MeshStandardMaterial }[] = [];
   private readonly offs: (() => void)[] = [];
@@ -305,7 +308,15 @@ export class RarityVfx {
     if (!def) return -1;
     let x: number, z: number;
     if (source !== HERO_UID && this.opts.sourcePosition?.(source, tmpP)) {
-      x = tmpP.x;
+      if (source === this.lastSource) this.sourceRepeat++;
+      else {
+        this.lastSource = source;
+        this.sourceRepeat = 0;
+      }
+      // 0, +1, −1, +2, … × spread (dünya x ekseninde; kamera kahramanın arkasından bakar).
+      const k = this.sourceRepeat;
+      const side = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * RARITY_VFX.beam.spread;
+      x = tmpP.x + side;
       z = tmpP.z;
     } else {
       // Aşama ödülü: kahramanın önünde, ardışık düşüşler yana kayar.

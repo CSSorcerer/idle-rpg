@@ -22,6 +22,8 @@ export const COMBAT_VIEW = {
   shake: { hit: 0.1, crit: 0.38, kill: 0.22, heroHit: 0, heroCrit: 0.16, heroDeath: 0.7, skill: 0.3 },
   /** Yetenek efekti konumları (Görev 10): kahramanın el yüksekliği, hedefte kıvılcım yüksekliği (sayı yüksekliği oranı). */
   skillFx: { handHeight: 1.2, hitHeight: 0.55 },
+  /** Seviye atlama (Görev 22): kahraman çevresinde altın renkli toplanma + patlama (yükseklik × sayı yüksekliği). */
+  levelUp: { color: 0xffc94a, height: 0.5 },
   /** Kahraman yeniden doğuşunda crossfade. */
   reviveFade: 0.35,
   /**
@@ -52,6 +54,13 @@ export const DAMAGE_NUMBERS = {
   fadeFrom: 0.6,
   /** Yatay rastgele kayma (±m). */
   jitter: 0.28,
+  /**
+   * Yığılma (Görev 22): aynı hedefe `stackWindow` sn içinde düşen sayılar `stackStep` m arayla üst üste dizilir
+   * (en çok `stackMax` kat, sonra baştan) — üst üste binme yerine okunur sütun.
+   */
+  stackWindow: 0.45,
+  stackStep: 0.36,
+  stackMax: 4,
   colors: { normal: 0xffffff, crit: 0xffcc33, hero: 0xff5a48, outline: 0x160b06 },
   atlas: {
     /** Hücre boyutu (px) ve sütun sayısı; karakter yüksekliği hücrede `glyphPx`. */

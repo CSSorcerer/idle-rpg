@@ -260,7 +260,7 @@ describe('günlük görevler', () => {
 
 describe('kayıt v5', () => {
   it('ekonomi gidip gelir (JSON)', () => {
-    expect(SAVE_VERSION).toBe(5);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(5);
     expect(MIGRATIONS.length).toBe(SAVE_VERSION);
     const e = new Economy();
     e.addDiamonds(42);
@@ -281,7 +281,7 @@ describe('kayıt v5', () => {
     const v4 = { ...s, version: 4 } as Record<string, unknown>;
     delete v4.economy;
     const m = parseSave(JSON.stringify(v4));
-    expect(m.version).toBe(5);
+    expect(m.version).toBe(SAVE_VERSION);
     expect(m.economy).toEqual(defaultEconomy());
     // Sürümsüz (v0) kayıt da zincirden geçer.
     expect(parseSave({ seed: 3, stage: 2, gold: 10 }).economy).toEqual(defaultEconomy());

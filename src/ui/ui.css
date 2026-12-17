@@ -260,3 +260,25 @@
 .quest-fill { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(90deg, #5c4420, var(--accent)); }
 .quest-count { position: relative; display: block; text-align: center; font-size: 9px; line-height: 12px; font-weight: 700; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
 .quest-btn { min-width: 64px; flex: none; }
+
+/* Mağaza (Görev 18) */
+.speed-chip { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 10px; background: rgba(40, 24, 6, 0.85); border: 1px solid #e8c26a; color: #ffe6a8; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; align-self: center; }
+.shop-screen { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.shop-scroll { display: flex; flex-direction: column; gap: 6px; }
+.hud-chip.gem.small { height: 24px; min-width: 64px; font-size: 12px; border-radius: 12px; }
+.test-banner { margin: 0 0 6px; padding: 4px 8px; border: 1px dashed #ff9b5a; border-radius: 6px; color: #ffb27a; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-align: center; background: rgba(60, 24, 6, 0.45); }
+.test-tag { margin-left: 6px; padding: 0 4px; border-radius: 4px; background: #7a3410; color: #ffd2b0; font-size: 9px; font-weight: 800; letter-spacing: 0.06em; vertical-align: middle; }
+.shop-sec { margin: 6px 2px 0; font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+.shop-card { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; }
+.shop-card.real { border-color: #8a6a32; }
+.shop-card.maxed { opacity: 0.65; }
+.shop-main { flex: 1; min-width: 0; }
+.shop-name { font-weight: 700; font-size: 13px; }
+.shop-desc { font-size: 11px; margin-top: 1px; }
+.btn.shop-btn { min-width: 84px; padding: 0 8px; font-size: 12px; gap: 4px; display: inline-flex; align-items: center; justify-content: center; }
+.member-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid #e8c26a; border-radius: 8px; background: rgba(60, 44, 10, 0.4); font-size: 12px; font-weight: 700; color: #ffe6a8; }
+.member-status .btn { font-size: 12px; padding: 0 10px; }
+.modal-actions { display: flex; gap: 8px; margin-top: 12px; }
+.modal-actions .btn.wide { font-size: 15px; }
+.btn.ad-btn { margin-top: 10px; margin-bottom: 6px; border-color: #e8c26a; color: #ffe6a8; font-size: 14px; }
+.modal-sub.doubled { margin-top: 10px; color: #ffe6a8; font-weight: 700; }

@@ -18,7 +18,7 @@ import { memoryStore, openStore } from './save/storage';
 import { restoreCombat } from './save/serialize';
 import { applyOffline, estimateOffline, offlineElapsedMs } from './sim/offline';
 import { OFFLINE_RULES } from './data/save';
-import type { RarityId, SlotId } from './data/items';
+import { RARITIES, type RarityId, type SlotId } from './data/items';
 import { rollItem } from './sim/loot';
 import { mulberry32 } from './core/rng';
 import { AudioDirector } from './audio/AudioDirector';
@@ -27,7 +27,10 @@ import { sanitizeAudio } from './audio/settings';
 import { AUDIO_RULES, type AudioSettings } from './data/audio';
 import { Economy, trackEconomy } from './sim/economy';
 import { killGold } from './sim/loot';
-import { connectEconomyUi } from './ui/state';
+import { connectEconomyUi, connectShopUi, type ShopCommands } from './ui/state';
+import { Shop } from './sim/shop';
+import { MockAdProvider, MockPurchaseProvider, type AdProvider, type PurchaseProvider } from './platform/purchases';
+import type { OfflineEstimate, OfflineReward } from './sim/offline';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -119,6 +122,13 @@ economy.rollover(econNow());
 trackEconomy((k, fn) => bus.on(k, fn), economy, econNow);
 saves.economy = () => economy.toJSON();
 const goldUnit = (): number => killGold(Math.max(1, combat.stage), false);
+
+// Mağaza (Görev 18): elmas ürünleri + mock gerçek para / reklam (sağlayıcı arayüzü; Görev 20'de gerçek eklenti).
+const shop = new Shop(loaded.save?.shop, emit);
+shop.applyTo(combat.inventory);
+saves.shop = () => shop.toJSON();
+const purchases: PurchaseProvider = new MockPurchaseProvider();
+const ads: AdProvider = new MockAdProvider();
 const saveSoon = (): void => void saves.saveNow(combat).catch(() => {});
 
 // UI (Görev 7, TD-04): bus → sinyaller; komutlar tek arayüzden sim'e.
@@ -153,24 +163,89 @@ const commands = createCommands(
 );
 const econSource = { econ: economy, now: econNow, goldUnit };
 connectEconomyUi(bus, uiState, econSource);
-mountUi(ui, uiState, combat, commands, econSource);
+
+const shopDeps = () => ({ econ: economy, inventory: combat.inventory, loot: combat.loot, stage: combat.stage, goldUnit: goldUnit() });
+const shopCommands: ShopCommands = {
+  buy: (id) => {
+    const r = shop.buy(id, econNow(), shopDeps());
+    if (r.ok) saveSoon();
+    return r;
+  },
+  buyReal: async (id) => {
+    if (uiState.shopBusy.value) return { ok: false, reason: 'limit' };
+    if (id === 'starter' && shop.starterBought) return { ok: false, reason: 'owned' };
+    uiState.shopBusy.value = id;
+    try {
+      const p = await purchases.purchase(id);
+      if (!p.ok) return { ok: false, reason: 'inactive' };
+      const r = id === 'membership' ? shop.grantMembership(econNow(), economy) : shop.grantStarter(shopDeps());
+      if (r.ok) saveSoon();
+      return r;
+    } finally {
+      uiState.shopBusy.value = null;
+    }
+  },
+  watchAd: async (kind) => {
+    if (uiState.shopBusy.value) return { ok: false, reason: 'limit' };
+    if (shop.adStatus(econNow()).left <= 0) return { ok: false, reason: 'limit' };
+    if (kind === 'offlineDouble' && (!lastOffline || uiState.offline.value?.doubled)) return { ok: false, reason: 'inactive' };
+    uiState.shopBusy.value = `ad:${kind}`;
+    try {
+      const a = await ads.show(kind);
+      if (!a.ok) return { ok: false, reason: 'inactive' };
+      const r = shop.useAd(kind, econNow(), economy);
+      if (r.ok && kind === 'offlineDouble' && lastOffline) doubleOffline(lastOffline);
+      if (r.ok) saveSoon();
+      return r;
+    } finally {
+      uiState.shopBusy.value = null;
+    }
+  },
+  claimMember: () => {
+    const r = shop.claimMemberDaily(econNow(), economy);
+    if (r.ok) saveSoon();
+    return r;
+  },
+};
+const shopSource = { shop, testMode: purchases.testMode || ads.testMode, now: econNow };
+connectShopUi(bus, uiState, shopSource);
+mountUi(ui, uiState, combat, commands, econSource, shopCommands, shopSource);
 
 // Çevrimdışı ödül (TD-06): yüklemede (son kayıttan beri) ve sekme arka planda kalınca (loop:overflow).
+// Sınır: üyelikle 24 sa (Görev 18; yüklemede ayrılış anındaki üyelik durumu). Son tahmin reklamla 2× için saklanır.
 let pendingOfflineMs = 0;
-const grantOffline = (ms: number): void => {
-  pendingOfflineMs = Math.min(OFFLINE_RULES.capMs, pendingOfflineMs + ms);
+let lastOffline: OfflineEstimate | null = null;
+const grantOffline = (ms: number, capMs: number = shop.offlineCapMs(econNow())): void => {
+  pendingOfflineMs = Math.min(capMs, pendingOfflineMs + ms);
   if (pendingOfflineMs < OFFLINE_RULES.minMs) return;
   const est = estimateOffline(
     { hero: combat.hero.stats, heroLevel: combat.hero.level, stage: combat.stage, seed: combat.seed, actives: combat.actives },
     pendingOfflineMs,
+    capMs,
   );
   pendingOfflineMs = 0;
   if (est.kills === 0) return;
+  lastOffline = est;
   uiState.offline.value = applyOffline(est, combat.inventory, combat.loot, combat);
   economy.recordOffline(est.kills, econNow());
   saveSoon();
 };
-if (loaded.save) grantOffline(offlineElapsedMs(loaded.save.savedAt, Date.now()));
+/** Reklam 2×: aynı tahmini bir kez daha uygula, özet toplanır. */
+function doubleOffline(est: OfflineEstimate): void {
+  const a = uiState.offline.value;
+  const b = applyOffline(est, combat.inventory, combat.loot, combat);
+  const sum: OfflineReward = a
+    ? { ...a, gold: a.gold + b.gold, items: a.items + b.items, equipped: a.equipped + b.equipped, stored: a.stored + b.stored, sold: a.sold + b.sold, xp: a.xp + b.xp, levels: a.levels + b.levels, kills: a.kills + b.kills, bestRarity: bestOf(a.bestRarity, b.bestRarity) }
+    : b;
+  uiState.offline.value = { ...sum, doubled: true };
+  lastOffline = null;
+}
+const bestOf = (a: RarityId | null, b: RarityId | null): RarityId | null =>
+  !a ? b : !b ? a : RARITIES.indexOf(a) >= RARITIES.indexOf(b) ? a : b;
+if (loaded.save) {
+  const cap = shop.offlineCapMs(loaded.save.savedAt);
+  grantOffline(offlineElapsedMs(loaded.save.savedAt, Date.now(), cap), cap);
+}
 saves.start(combat);
 
 let loop: GameLoop | null = null;
@@ -183,7 +258,9 @@ const stats = new StatsPanel(ui, renderer.three, setQuality, () =>
 loop = new GameLoop({
   onTick: () => {
     if (view.frozen && combat.wave > 0) return;
-    combat.step();
+    // 2× savaş hızı (Görev 18): tik başına `stepsPerTick` sim adımı (sonuç fastForward/runTicks ile aynı).
+    const n = shop.stepsPerTick(econNow());
+    for (let i = 0; i < n; i++) combat.step();
     bus.emit('sim:tick', { tick: loop?.tickCount ?? 0 });
   },
   onOverflow: (droppedMs) => {
@@ -209,10 +286,11 @@ loop.start();
 if (!debug) stats.el.style.display = 'none';
 if (debug) {
   (window as unknown as { __game: unknown }).__game = {
-    renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock,
+    renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock, shop, shopCommands,
     audio: { director: audio, backend: audioBackend, setAudio, get settings() { return audioSettings; } },
     /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
     grantOffline: (sec: number) => grantOffline(sec * 1000),
+    offlineCap: () => shop.offlineCapMs(econNow()),
     /**
      * Debug (Görev 14): `rarity` nadirlikte `slot` eşyası üret, çantaya koy ve kuşan (aura / Mythic shader)
      * ve ganimet sütununu göster (`loot:drop` sunum olayı; kaynak = canlı ilk düşman, yoksa kahraman önü).

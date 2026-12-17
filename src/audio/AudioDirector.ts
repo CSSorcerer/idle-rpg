@@ -62,6 +62,7 @@ export class AudioDirector {
     });
     on('hero:levelup', () => this.sfx('levelup'));
     on('reward:claim', (p) => this.sfx(REWARD_SFX[p.source]));
+    on('shop:buy', () => this.sfx('reward'));
     on('zone:enter', (p) => {
       this.zone = p.zone;
       this.boss = false;

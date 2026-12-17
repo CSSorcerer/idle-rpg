@@ -22,12 +22,13 @@ const BASE_IDS = Object.keys(ITEM_BASES) as ItemBaseId[];
 
 /** Nadirlik ağırlıkları (RARITIES sırasıyla). Boss: üst nadirliklere kaydırılmış + alt sınır. */
 export function rarityWeights(boss: boolean): number[] {
-  const min = boss ? RARITIES.indexOf(LOOT_RULES.bossMinRarity) : 0;
-  return RARITIES.map((r, i) => {
-    if (i < min) return 0;
-    const w = RARITY_DEFS[r].weight;
-    return boss ? w * Math.pow(LOOT_RULES.bossWeightMult, i) : w;
-  });
+  return boss ? rarityWeightsFrom(LOOT_RULES.bossMinRarity, LOOT_RULES.bossWeightMult) : rarityWeightsFrom(RARITIES[0], 1);
+}
+
+/** Nadirlik ağırlıkları: `min` altı 0, weight × mult^(sıra) (Görev 18: sandık). */
+export function rarityWeightsFrom(min: RarityId, mult: number): number[] {
+  const lo = RARITIES.indexOf(min);
+  return RARITIES.map((r, i) => (i < lo ? 0 : RARITY_DEFS[r].weight * (mult === 1 ? 1 : Math.pow(mult, i))));
 }
 
 const WEIGHTS_NORMAL = rarityWeights(false);
@@ -133,6 +134,18 @@ export class Loot {
   roll(stage: number, boss: boolean): Item {
     const level = rollItemLevel(this.rng, stage, boss);
     return rollItem(this.rng, this.nextItemUid++, level, rollRarity(this.rng, boss));
+  }
+
+  /** Belirli ağırlıklarla üret (Görev 18: mağaza sandığı). RNG tüketimi `roll` ile aynı biçimde. */
+  rollWeighted(stage: number, weights: readonly number[]): Item {
+    const level = rollItemLevel(this.rng, stage, false);
+    return rollItem(this.rng, this.nextItemUid++, level, RARITIES[pickWeighted(this.rng, weights)]!);
+  }
+
+  /** Sabit nadirlikte üret (Görev 18: başlangıç paketi). */
+  rollRarity(stage: number, rarity: RarityId): Item {
+    const level = rollItemLevel(this.rng, stage, false);
+    return rollItem(this.rng, this.nextItemUid++, level, rarity);
   }
 
   private make(n: number, stage: number, boss: boolean): Item[] {

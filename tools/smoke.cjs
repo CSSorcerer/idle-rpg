@@ -238,6 +238,51 @@ const outDir = process.argv[3] ?? '.';
   await page.click('button[data-tab="battle"]');
   results.economy = { ec0, ec1, ec2, layout: ecLayout };
 
+  // Mağaza (Görev 18): sekme açılır, TEST MODU görünür, elmasla sandık alınır (elmas azalır, eşya gelir),
+  // mock üyelik alınır (gecikmeli; durum + 24 sa çevrimdışı sınırı), 2× hız HUD göstergesi, taşma yok.
+  await page.evaluate(() => window.__game.economy.addDiamonds(500));
+  await page.click('button[data-tab="shop"]');
+  await page.waitForSelector('.shop-screen', { timeout: 3000 });
+  await page.waitForTimeout(200);
+  const sh0 = await page.evaluate(() => ({
+    diamonds: window.__game.economy.diamonds,
+    uid: window.__game.combat.loot.nextItemUid,
+    test: document.querySelector('#shop-test')?.textContent ?? '',
+    cards: document.querySelectorAll('.shop-card').length,
+  }));
+  await page.click('.shop-card[data-product="chest"] [data-act="buy"]');
+  await page.waitForSelector('#shop-confirm', { timeout: 2000 });
+  await page.screenshot({ path: `${outDir}/smoke-shop-confirm.png` });
+  await page.click('#shop-ok');
+  await page.waitForTimeout(200);
+  await page.click('.shop-card[data-product="speed"] [data-act="buy"]');
+  await page.click('#shop-ok');
+  await page.waitForTimeout(200);
+  await page.click('.shop-card[data-product="membership"] [data-act="buy"]');
+  await page.click('#shop-ok');
+  await page.waitForFunction(() => !!document.querySelector('#member-status'), null, { timeout: 5000 });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${outDir}/smoke-shop.png` });
+  const sh1 = await page.evaluate(async () => {
+    const g = window.__game;
+    return {
+      diamonds: g.economy.diamonds,
+      uid: g.combat.loot.nextItemUid,
+      member: g.shop.memberActive(Date.now()),
+      memberText: document.querySelector('#member-status').textContent,
+      cap: g.offlineCap(),
+      speedHud: document.querySelector('#hud-speed')?.textContent ?? '',
+      steps: g.shop.stepsPerTick(Date.now()),
+      toast: [...document.querySelectorAll('.toast-title')].map((t) => t.textContent),
+      saved: (await g.saves.saveNow()).shop,
+    };
+  });
+  const shLayout = await inViewport();
+  await page.click('button[data-tab="battle"]');
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: `${outDir}/smoke-speed-hud.png` });
+  results.shop = { sh0, sh1, layout: shLayout };
+
   // Kayıt (Görev 8): kaydet → yenile → altın/CP korunuyor; dönüş ekranı açılır/kapanır.
   const before = await page.evaluate(async () => {
     const g = window.__game;
@@ -263,6 +308,11 @@ const outDir = process.argv[3] ?? '.';
     goldNow: window.__game.combat.inventory.gold,
   }));
   offline.layout = await inViewport();
+  // Görev 18: ödüllü reklam (mock) → çevrimdışı ödül 2×, günlük hak tüketilir.
+  const adBefore = await page.evaluate(() => ({ gold: window.__game.combat.inventory.gold, used: window.__game.shop.adStatus(Date.now()).used }));
+  await page.click('#offline-ad');
+  await page.waitForSelector('#offline-doubled', { timeout: 5000 });
+  offline.ad = await page.evaluate((b) => ({ gained: window.__game.combat.inventory.gold - b.gold, used: window.__game.shop.adStatus(Date.now()).used - b.used, btn: !!document.querySelector('#offline-ad') }), adBefore);
   await page.click('#offline-collect');
   await page.waitForTimeout(200);
   offline.closed = !(await page.$('#offline-modal'));
@@ -413,13 +463,24 @@ const outDir = process.argv[3] ?? '.';
     ec.ec1.forgeClaimed === true &&
     ec.ec1.toast.length > 0 &&
     ec.ec2.ok === true &&
+    results.shop.sh0.test.includes('TEST') &&
+    results.shop.sh0.cards >= 6 &&
+    results.shop.sh1.diamonds < results.shop.sh0.diamonds &&
+    results.shop.sh1.uid > results.shop.sh0.uid &&
+    results.shop.sh1.member &&
+    results.shop.sh1.cap === 24 * 3600 * 1000 &&
+    results.shop.sh1.speedHud.startsWith('2×') &&
+    results.shop.sh1.steps === 2 &&
+    results.shop.sh1.saved.membershipUntil > 0 &&
+    results.shop.layout.bad.length === 0 &&
+    results.shop.layout.small === 0 &&
     ec.ec2.day === 2 &&
     ec.ec2.disabled === true &&
     ec.ec2.saved === ec.ec1.diamonds + ec.ec2.gained &&
     ec.layout.bad.length === 0 &&
     ec.layout.small === 0 &&
     ec.layout.scrollW <= 412 &&
-    results.save.after.diamonds === ec.ec2.saved &&
+    results.save.after.diamonds === results.shop.sh1.diamonds &&
     au.au0.state === 'running' &&
     ['ash_village', 'boss'].includes(au.au0.music) &&
     au.au0.played > 0 &&
@@ -492,6 +553,9 @@ const outDir = process.argv[3] ?? '.';
     offline.layout.bad.length === 0 &&
     offline.layout.small === 0 &&
     offline.closed &&
+    offline.ad.gained > 0 &&
+    offline.ad.used === 1 &&
+    !offline.ad.btn &&
     forest.arena === 'dark_forest' &&
     forest.zone === 'dark_forest' &&
     forest.hud === 'Karanlık Orman' &&

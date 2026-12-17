@@ -39,7 +39,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 ## Milestone D — Yayına hazırlık (v1.0)
 | # | Görev | Durum |
 |---|---|---|
-| 18 | Mağaza (mock): üyelik, başlangıç paketi, reklam ödülü arayüzü | ⬜ |
+| 18 | Mağaza (mock): üyelik, başlangıç paketi, reklam ödülü arayüzü | 🟡 kod ✅ (test + smoke ✅), Mağaza UI onay bekliyor |
 | 19 | Capacitor Android paketi + cihaz performans testi | ⬜ |
 | 20 | Gerçek IAP/reklam eklentileri | ⬜ |
 | 21 | Denge geçişi (ilk 3 gün oyun süresi simülasyonu) | ⬜ |

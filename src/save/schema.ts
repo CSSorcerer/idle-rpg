@@ -9,8 +9,10 @@ import { UPGRADE_RULES } from '../data/progression';
 import { isSkillId, skillMaxRank, type SkillId } from '../data/skills';
 import { skillPointsAt, spentPoints, type SkillRanks } from '../sim/skills';
 import { AUDIO_DEFAULTS, type AudioSettings } from '../data/audio';
+import { ECONOMY_RULES, QUESTS, isQuestId, type QuestId } from '../data/economy';
+import { defaultEconomy, emptyProgress, type EconomyState } from '../sim/economy';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface SaveV1 {
   version: 1;
@@ -58,7 +60,13 @@ export interface SaveV4 extends Omit<SaveV3, 'version'> {
   settings: SaveSettings;
 }
 
-export type SaveData = SaveV4;
+/** v5 (Görev 17): ekonomi (elmas, günlük giriş, günlük görevler). */
+export interface SaveV5 extends Omit<SaveV4, 'version'> {
+  version: 5;
+  economy: EconomyState;
+}
+
+export type SaveData = SaveV5;
 
 type Json = Record<string, unknown>;
 
@@ -100,6 +108,8 @@ export const MIGRATIONS: ((d: Json) => Json)[] = [
   (d) => ({ ...d, version: 3, skills: {} }),
   // v3 → v4: varsayılan ayarlar.
   (d) => ({ ...d, version: 4, settings: defaultSettings() }),
+  // v4 → v5: boş ekonomi (elmas 0, giriş döngüsü başta, görevler ilk günde kurulur).
+  (d) => ({ ...d, version: 5, economy: defaultEconomy() }),
 ];
 
 export class SaveError extends Error {}
@@ -124,7 +134,7 @@ export function parseSave(raw: unknown): SaveData {
     cur = MIGRATIONS[v]!(cur);
     v++;
   }
-  return validateV4(cur);
+  return validateV5(cur);
 }
 
 function isObj(x: unknown): x is Json {
@@ -172,10 +182,42 @@ function plusField(x: Json): number {
   return p;
 }
 
-function validateV4(d: Json): SaveV4 {
-  if (d.version !== 4) throw new SaveError('sürüm 4 değil');
+function validateV5(d: Json): SaveV5 {
+  if (d.version !== 5) throw new SaveError('sürüm 5 değil');
   const base = validateCore(d);
-  return { ...base, version: 4, skills: validSkills(d.skills, base.heroLevel), settings: validSettings(d.settings) };
+  return {
+    ...base,
+    version: 5,
+    skills: validSkills(d.skills, base.heroLevel),
+    settings: validSettings(d.settings),
+    economy: validEconomy(d.economy),
+  };
+}
+
+/** Ekonomi: elmas tam sayı ≥ 0, giriş günü 0..döngü, görev kimlikleri geçerli; ilerleme hedefle sınırlanır. */
+function validEconomy(x: unknown): EconomyState {
+  if (!isObj(x) || !isObj(x.login) || !isObj(x.quests)) throw new SaveError('ekonomi');
+  const diamonds = num(x, 'diamonds', 0, true);
+  if (diamonds > ECONOMY_RULES.maxDiamonds) throw new SaveError('elmas');
+  const day = num(x.login, 'day', 0, true);
+  if (day > ECONOMY_RULES.loginCycle) throw new SaveError('giriş günü');
+  const q = x.quests;
+  if (!isObj(q.progress) || !Array.isArray(q.claimed)) throw new SaveError('görevler');
+  const progress = emptyProgress();
+  for (const k of Object.keys(q.progress)) {
+    if (!isQuestId(k)) throw new SaveError(`görev: ${k}`);
+    progress[k] = Math.min(QUESTS[k].target, num(q.progress, k, 0, true));
+  }
+  const claimed: QuestId[] = [];
+  for (const c of q.claimed) {
+    if (typeof c !== 'string' || !isQuestId(c) || claimed.includes(c)) throw new SaveError('alınan görev');
+    claimed.push(c);
+  }
+  return {
+    diamonds,
+    login: { day, lastClaim: num(x.login, 'lastClaim', -1, true) },
+    quests: { date: num(q, 'date', -1, true), progress, claimed },
+  };
 }
 
 /** Ayarlar: ses düzeyleri 0..1, sessiz boolean; aksi → SaveError. */

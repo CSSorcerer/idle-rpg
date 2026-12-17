@@ -10,6 +10,7 @@ export const SFX_IDS = [
   'hit', 'crit', 'hurt', 'death', 'heroDeath', 'heavy', 'roar',
   'cleave', 'shadowStrike', 'bloodDrain',
   'lootRare', 'lootLegendary', 'lootMythic', 'levelup',
+  'reward',
 ] as const;
 export type SfxId = (typeof SFX_IDS)[number];
 
@@ -170,6 +171,16 @@ export const SFX: Record<SfxId, SfxDef> = {
       ...bell(784, 330, 0.55, 320),
     ],
   },
+  // Ödül alma (Görev 17): iki kısa metalik "sikke" tıkı + parlak çan (giriş / günlük görev).
+  reward: {
+    durationMs: 900, peak: 0.75, volume: 0.5, maxVoices: 2, minIntervalMs: 150, pitchJitter: 0,
+    layers: [
+      { wave: 'square', freq: 2093, attackMs: 1, decayMs: 40, gain: 0.18, lowpass: 5000 },
+      { wave: 'square', freq: 2637, delayMs: 70, attackMs: 1, decayMs: 45, gain: 0.16, lowpass: 5000 },
+      ...bell(1047, 140, 0.55, 300),
+      ...bell(1568, 230, 0.4, 340),
+    ],
+  },
 };
 
 /** Prosedürel ambiyans döngüsü: akor dizisi (pad) + bordun + rüzgâr + isteğe bağlı davul nabzı. */
@@ -254,6 +265,12 @@ export const LOOT_SFX: Partial<Record<RarityId, SfxId>> = {
   epic: 'lootRare',
   legendary: 'lootLegendary',
   mythic: 'lootMythic',
+};
+
+/** Ödül kaynağı → sfx (Görev 17). */
+export const REWARD_SFX: Record<'login' | 'quest', SfxId> = {
+  login: 'reward',
+  quest: 'reward',
 };
 
 export const AUDIO_RULES = {

@@ -53,6 +53,8 @@ export interface LootEvents {
   'inventory:changed': { count: number; capacity: number; gold: number; stones: number };
   /** Ekipman değişti (item null = çıkarıldı). cp = yeni kahraman CP'si. */
   'hero:equip': { slot: SlotId; item: Item | null; cp: number; maxHp: number };
+  /** Eşya +1 geliştirildi (Görev 17: günlük görev sayacı). */
+  'item:upgrade': { uid: number; plus: number };
 }
 
 /** İlerleme olayları (Görev 9). */
@@ -71,6 +73,16 @@ export interface SkillEvents {
   'skills:changed': { points: number; cp: number; maxHp: number };
 }
 
-export interface SimEvents extends CombatEvents, LootEvents, ProgressEvents, SkillEvents {}
+/** Ekonomi olayları (Görev 17). */
+export interface EconomyEvents {
+  /** Elmas bakiyesi değişti. */
+  'economy:changed': { diamonds: number };
+  /** Günlük görev ilerlemesi / gün dönümü / alma (UI yeniden okur). */
+  'quests:changed': { day: number };
+  /** Ödül alındı (giriş veya görev). */
+  'reward:claim': { source: 'login' | 'quest'; id: string; gold: number; stones: number; diamonds: number };
+}
+
+export interface SimEvents extends CombatEvents, LootEvents, ProgressEvents, SkillEvents, EconomyEvents {}
 
 export type SimEmit = <K extends keyof SimEvents>(type: K, payload: SimEvents[K]) => void;

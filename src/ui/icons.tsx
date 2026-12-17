@@ -18,12 +18,14 @@ export function SlotIcon({ slot, size = 26 }: { slot: SlotId; size?: number }) {
   );
 }
 
-export type NavIconId = 'battle' | 'inventory' | 'skills' | 'settings';
+export type NavIconId = 'battle' | 'inventory' | 'skills' | 'quests' | 'settings';
 
 const NAV: Record<NavIconId, string> = {
   battle: PATHS.weapon,
   inventory: 'M8 6V4h8v2h4v14H4V6zm2 0h4V5h-4zm-4 4v2h12v-2z',
   skills: 'M12 2l2.6 6.4L21 9l-5 4.4L17.5 20 12 16.6 6.5 20 8 13.4 3 9l6.4-.6z',
+  // Görevler (Görev 17): parşömen + onay işareti.
+  quests: 'M6 3h10l3 3v15H6zm2 2v14h9V7h-2V5zm1.5 7.5l1.2-1.2 1.8 1.8 3.8-3.8 1.2 1.2-5 5z',
   settings:
     'M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zM10.5 2h3l.5 2.6 2 .9 2.2-1.5 2.1 2.1-1.5 2.2.9 2 2.6.5v3l-2.6.5-.9 2 1.5 2.2-2.1 2.1-2.2-1.5-2 .9-.5 2.6h-3l-.5-2.6-2-.9-2.2 1.5-2.1-2.1 1.5-2.2-.9-2L2 13.5v-3l2.6-.5.9-2L4 5.8l2.1-2.1 2.2 1.5 2-.9z',
 };

@@ -34,7 +34,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 | 14 | Nadirlik VFX (aura, ışık sütunu, Mythic shader) | 🟡 kod ✅ (test + smoke ✅), görünüm onay bekliyor |
 | 15 | Görsel geçiş: post-fx (high), ışık/ortam düzenlemesi, kamera sinematikleri | 🟡 kod ✅ (test + smoke ✅), görünüm onay bekliyor |
 | 16 | Ses: ~~Howler~~ Web Audio (TD-17), prosedürel müzik + sfx | 🟡 kod ✅ (test + smoke ✅), işitsel onay bekliyor |
-| 17 | Ekonomi: elmas, günlük giriş, günlük görevler | ⬜ |
+| 17 | Ekonomi: elmas, günlük giriş, günlük görevler | 🟡 kod ✅ (test + smoke ✅), Görevler paneli / ödül sesi onay bekliyor |
 
 ## Milestone D — Yayına hazırlık (v1.0)
 | # | Görev | Durum |

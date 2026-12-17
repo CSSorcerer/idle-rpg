@@ -145,3 +145,30 @@ export const AUDIO_TEXT = {
   on: 'Açık',
   off: 'Kapalı',
 } as const;
+
+/** Ekonomi / Görevler paneli metinleri (Görev 17). */
+export const ECONOMY_TEXT = {
+  tab: 'Görevler',
+  diamonds: 'elmas',
+  gold: 'altın',
+  stones: 'taş',
+  loginTitle: 'Günlük giriş',
+  questsTitle: 'Günlük görevler',
+  day: (n: number) => `${n}. gün`,
+  claim: 'Al',
+  claimed: 'Alındı',
+  done: 'Tamam',
+  tomorrow: 'Yarın gel',
+  rollback: 'Cihaz saati geri alınmış görünüyor',
+  resetIn: (hm: string) => `Yenilenme: ${hm}`,
+  loginToast: 'Giriş ödülü',
+  questToast: (name: string) => `Görev: ${name}`,
+  toastColor: '#7fd6ff',
+  quests: {
+    slayer: { name: 'Katliam', desc: (n: number) => `${n} düşman öldür` },
+    bossHunter: { name: 'Boss avcısı', desc: (n: number) => `${n} boss yen` },
+    forge: { name: 'Demirci', desc: (n: number) => `${n} kez eşya geliştir` },
+    skillful: { name: 'Usta', desc: (n: number) => `${n} kez yetenek kullan` },
+    returner: { name: 'Dönüş', desc: (_n: number) => 'Çevrimdışı ödül topla' },
+  },
+} as const;

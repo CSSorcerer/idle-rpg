@@ -224,3 +224,39 @@
 /* Ses ayarları (Görev 16) */
 .range { width: 150px; height: 44px; accent-color: var(--accent); }
 .range:disabled { opacity: 0.4; }
+
+/* Ekonomi (Görev 17): elmas sayacı + Görevler paneli */
+.hud-wallet { display: flex; flex-direction: column; gap: 4px; }
+.hud-chip.gem { height: 24px; min-width: 70px; font-size: 12px; border-radius: 12px; }
+.gem-ico { width: 12px; height: 12px; transform: rotate(45deg); background: linear-gradient(135deg, #d8f6ff, #49b8e8 55%, #1b5d8a); box-shadow: 0 0 5px #6fd0ff99; border-radius: 2px; flex: none; }
+.gem-ico.sm, .coin.sm { width: 9px; height: 9px; }
+.stone-ico { width: 10px; height: 9px; border-radius: 3px 5px 2px 4px; background: linear-gradient(135deg, #b9b2c8, #5f5870); flex: none; }
+.quests-screen { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.quests-head { margin-top: 12px; }
+.small { font-size: 11px; }
+.login-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
+.login-day {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px 6px; min-height: 58px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; font-size: 10px; text-align: center;
+}
+.login-day.big { border-color: #7fd6ff66; }
+.login-day.done { opacity: 0.55; }
+.login-day.today { border-color: var(--accent); box-shadow: inset 0 0 10px #c9a25e55; }
+.login-day-n { color: var(--muted); font-weight: 700; }
+.login-check { position: absolute; right: -4px; top: -6px; width: 16px; height: 16px; line-height: 16px; border-radius: 8px; background: #1d2a1c; border: 1px solid #8fd18a77; color: #8fd18a; font-weight: 800; font-size: 11px; }
+.reward-chips { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rc { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.rc.gem { color: #9fe0ff; }
+.quest-list { display: flex; flex-direction: column; gap: 6px; }
+.quest { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; }
+.quest.done { border-color: var(--accent); }
+.quest.claimed { opacity: 0.55; }
+.quest-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.quest-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.quest-top .reward-chips { justify-content: flex-end; }
+.quest-name { font-weight: 700; font-size: 13px; }
+.quest-desc { font-size: 11px; }
+.quest-bar { position: relative; height: 12px; border-radius: 6px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.quest-fill { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(90deg, #5c4420, var(--accent)); }
+.quest-count { position: relative; display: block; text-align: center; font-size: 9px; line-height: 12px; font-weight: 700; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+.quest-btn { min-width: 64px; flex: none; }

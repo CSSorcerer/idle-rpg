@@ -5,11 +5,12 @@ import { SLOTS, type SlotId } from '../data/items';
 import { Combat, type CombatOptions } from '../sim/Combat';
 import type { Item } from '../sim/items';
 import { SAVE_VERSION, defaultSettings, type SaveData, type SaveSettings } from './schema';
+import { defaultEconomy, type EconomyState } from '../sim/economy';
 
 const cloneItem = (it: Item): Item => ({ ...it, main: { ...it.main }, subs: it.subs.map((s) => ({ ...s })), plus: it.plus ?? 0 });
 
 /** Combat'ın kalıcı durumunun anlık görüntüsü (derin kopya, JSON'a uygun). */
-export function snapshot(c: Combat, now: number, settings: SaveSettings = defaultSettings()): SaveData {
+export function snapshot(c: Combat, now: number, settings: SaveSettings = defaultSettings(), economy: EconomyState = defaultEconomy()): SaveData {
   const inv = c.inventory;
   const equipped = {} as Record<SlotId, Item | null>;
   for (const s of SLOTS) {
@@ -26,6 +27,11 @@ export function snapshot(c: Combat, now: number, settings: SaveSettings = defaul
     heroXp: c.heroXp,
     skills: c.skills.toJSON(),
     settings: { audio: { ...settings.audio } },
+    economy: {
+      diamonds: economy.diamonds,
+      login: { ...economy.login },
+      quests: { date: economy.quests.date, progress: { ...economy.quests.progress }, claimed: [...economy.quests.claimed] },
+    },
     combatRng: c.rngState,
     loot: c.loot.getState(),
     inventory: {

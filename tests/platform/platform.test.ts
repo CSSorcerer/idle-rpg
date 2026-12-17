@@ -173,10 +173,9 @@ describe('grafik ayarları kaydı', () => {
 });
 
 describe('sağlayıcı seçim noktası', () => {
-  it('Görev 20 öncesi her platformda mock (test modu)', () => {
-    for (const p of ['web', 'android'] as const) {
-      const r = createProviders(p);
-      expect(r.purchases.testMode && r.ads.testMode).toBe(true);
-    }
+  it('web → mock (test modu, hazır)', () => {
+    const r = createProviders('web');
+    expect(r.purchases.testMode && r.ads.testMode).toBe(true);
+    expect(r.purchases.status).toBe('ready');
   });
 });

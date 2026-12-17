@@ -11,12 +11,12 @@ import { skillPointsAt, spentPoints, type SkillRanks } from '../sim/skills';
 import { AUDIO_DEFAULTS, type AudioSettings } from '../data/audio';
 import { ECONOMY_RULES, QUESTS, isQuestId, type QuestId } from '../data/economy';
 import { defaultEconomy, emptyProgress, type EconomyState } from '../sim/economy';
-import { SHOP_RULES } from '../data/shop';
+import { SHOP_RULES, STORE_RULES } from '../data/shop';
 import { defaultShop, type ShopState } from '../sim/shop';
 import { isQualityLevel, type QualityLevel } from '../render/QualitySettings';
 import { FPS_CAPS, type FpsCap } from '../data/platform';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface SaveV1 {
   version: 1;
@@ -100,7 +100,12 @@ export interface SaveV6 extends Omit<SaveV5, 'version'> {
   shop: ShopState;
 }
 
-export type SaveData = SaveV6;
+/** v7 (Görev 20): mağaza `orders` (teslim edilmiş sipariş anahtarları — tekrar teslim koruması). */
+export interface SaveV7 extends Omit<SaveV6, 'version'> {
+  version: 7;
+}
+
+export type SaveData = SaveV7;
 
 type Json = Record<string, unknown>;
 
@@ -146,6 +151,7 @@ export const MIGRATIONS: ((d: Json) => Json)[] = [
   (d) => ({ ...d, version: 5, economy: defaultEconomy() }),
   // v5 → v6: boş mağaza durumu (üyelik yok, paket alınmamış, ek yuva 0).
   (d) => ({ ...d, version: 6, shop: defaultShop() }),
+  (d) => ({ ...d, version: 7, shop: isObj(d.shop) ? { ...d.shop, orders: [] } : d.shop }),
 ];
 
 export class SaveError extends Error {}
@@ -170,7 +176,7 @@ export function parseSave(raw: unknown): SaveData {
     cur = MIGRATIONS[v]!(cur);
     v++;
   }
-  return validateV6(cur);
+  return validateV7(cur);
 }
 
 function isObj(x: unknown): x is Json {
@@ -218,12 +224,12 @@ function plusField(x: Json): number {
   return p;
 }
 
-function validateV6(d: Json): SaveV6 {
-  if (d.version !== 6) throw new SaveError('sürüm 6 değil');
+function validateV7(d: Json): SaveV7 {
+  if (d.version !== 7) throw new SaveError('sürüm 7 değil');
   const base = validateCore(d);
   return {
     ...base,
-    version: 6,
+    version: 7,
     skills: validSkills(d.skills, base.heroLevel),
     settings: validSettings(d.settings),
     economy: validEconomy(d.economy),
@@ -246,7 +252,15 @@ function validShop(x: unknown): ShopState {
     adsDate: num(x, 'adsDate', -1, true),
     adsUsed,
     memberClaimDay: num(x, 'memberClaimDay', -1, true),
+    orders: validOrders(x.orders),
   };
+}
+
+/** Sipariş anahtarları: dizi, boş olmayan dizgeler (≤ 256 karakter), en çok `maxOrders` (fazlası eskiden kırpılır). */
+function validOrders(x: unknown): string[] {
+  if (!Array.isArray(x)) throw new SaveError('siparişler');
+  for (const k of x) if (typeof k !== 'string' || k.length === 0 || k.length > 256) throw new SaveError('sipariş anahtarı');
+  return (x as string[]).slice(-STORE_RULES.maxOrders);
 }
 
 /** Ekonomi: elmas tam sayı ≥ 0, giriş günü 0..döngü, görev kimlikleri geçerli; ilerleme hedefle sınırlanır. */

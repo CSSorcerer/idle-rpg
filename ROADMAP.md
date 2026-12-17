@@ -41,7 +41,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 |---|---|---|
 | 18 | Mağaza (mock): üyelik, başlangıç paketi, reklam ödülü arayüzü | 🟡 kod ✅ (test + smoke ✅), Mağaza UI onay bekliyor |
 | 19 | Capacitor Android paketi + cihaz performans testi | 🟡 kod ✅ (test + smoke ✅), APK CI'de derleniyor ✅, cihaz testi kullanıcıda bekliyor |
-| 20 | Gerçek IAP/reklam eklentileri | ⬜ |
+| 20 | Gerçek IAP/reklam eklentileri | 🟡 kod ✅ (test + smoke ✅), yer tutucu kimlikler / cihaz testi kullanıcıda bekliyor |
 | 21 | Denge geçişi (ilk 3 gün oyun süresi simülasyonu) | ⬜ |
 | 22 | Cila, onboarding/tutorial, hata düzeltme | ⬜ |
 

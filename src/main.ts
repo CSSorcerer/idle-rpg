@@ -27,7 +27,10 @@ import { sanitizeAudio } from './audio/settings';
 import { AUDIO_RULES, type AudioSettings } from './data/audio';
 import { Economy, trackEconomy } from './sim/economy';
 import { killGold } from './sim/loot';
-import { connectEconomyUi, connectShopUi, type ShopCommands } from './ui/state';
+import { connectEconomyUi, connectShopUi, pushToast, type ShopCommands } from './ui/state';
+import { createRealCommands, restorePurchases, type FlowCtx } from './platform/purchaseFlow';
+import { SHOP_TEXT, UI_RULES } from './data/ui';
+import { STORE_RULES } from './data/shop';
 import { Shop } from './sim/shop';
 import type { AdProvider, PurchaseProvider } from './platform/purchases';
 import { createProviders } from './platform/providers';
@@ -139,7 +142,7 @@ const goldUnit = (): number => killGold(Math.max(1, combat.stage), false);
 const shop = new Shop(loaded.save?.shop, emit);
 shop.applyTo(combat.inventory);
 saves.shop = () => shop.toJSON();
-// Sağlayıcı seçim noktası (Görev 19): şimdilik her platformda mock; Görev 20'de yerelde gerçek eklenti.
+// Sağlayıcı seçim noktası (Görev 20): tarayıcıda mock, yerelde Play Billing + AdMob (test); eklenti yoksa kullanılamaz.
 const providers = createProviders(platformId());
 const purchases: PurchaseProvider = providers.purchases;
 const ads: AdProvider = providers.ads;
@@ -210,51 +213,64 @@ const commands = createCommands(
 const econSource = { econ: economy, now: econNow, goldUnit };
 connectEconomyUi(bus, uiState, econSource);
 
+/** Mağaza bildirimi (başarısız / bekleyen satın alma, reklam yok) — bildirim kuyruğu. */
+let shopNoticeId = 3_000_000;
+const shopNotice = (text: string): void =>
+  pushToast(uiState, { id: ++shopNoticeId, text, sub: '', color: SHOP_TEXT.noticeColor, until: performance.now() + UI_RULES.toastMs });
 const shopDeps = () => ({ econ: economy, inventory: combat.inventory, loot: combat.loot, stage: combat.stage, goldUnit: goldUnit() });
+const flowCtx: FlowCtx = { shop, now: econNow, deps: shopDeps, save: () => saves.saveNow(combat) };
 const shopCommands: ShopCommands = {
   buy: (id) => {
     const r = shop.buy(id, econNow(), shopDeps());
     if (r.ok) saveSoon();
     return r;
   },
-  buyReal: async (id) => {
-    if (uiState.shopBusy.value) return { ok: false, reason: 'limit' };
-    if (id === 'starter' && shop.starterBought) return { ok: false, reason: 'owned' };
-    uiState.shopBusy.value = id;
-    try {
-      const p = await purchases.purchase(id);
-      if (!p.ok) return { ok: false, reason: 'inactive' };
-      const r = id === 'membership' ? shop.grantMembership(econNow(), economy) : shop.grantStarter(shopDeps());
-      if (r.ok) saveSoon();
-      return r;
-    } finally {
-      uiState.shopBusy.value = null;
-    }
-  },
-  watchAd: async (kind) => {
-    if (uiState.shopBusy.value) return { ok: false, reason: 'limit' };
-    if (shop.adStatus(econNow()).left <= 0) return { ok: false, reason: 'limit' };
-    if (kind === 'offlineDouble' && (!lastOffline || uiState.offline.value?.doubled)) return { ok: false, reason: 'inactive' };
-    uiState.shopBusy.value = `ad:${kind}`;
-    try {
-      const a = await ads.show(kind);
-      if (!a.ok) return { ok: false, reason: 'inactive' };
-      const r = shop.useAd(kind, econNow(), economy);
-      if (r.ok && kind === 'offlineDouble' && lastOffline) doubleOffline(lastOffline);
-      if (r.ok) saveSoon();
-      return r;
-    } finally {
-      uiState.shopBusy.value = null;
-    }
-  },
+  ...createRealCommands({
+    ...flowCtx,
+    purchases,
+    ads,
+    busy: uiState.shopBusy,
+    econ: economy,
+    notice: shopNotice,
+    offlineDoubleReady: () => !!lastOffline && !uiState.offline.value?.doubled,
+    afterAd: (kind) => {
+      if (kind === 'offlineDouble' && lastOffline) doubleOffline(lastOffline);
+    },
+    saveSoon,
+  }),
   claimMember: () => {
     const r = shop.claimMemberDaily(econNow(), economy);
     if (r.ok) saveSoon();
     return r;
   },
 };
-const shopSource = { shop, testMode: purchases.testMode || ads.testMode, now: econNow };
+const shopSource = {
+  shop,
+  testMode: purchases.testMode || ads.testMode,
+  now: econNow,
+  privacyUrl: STORE_RULES.privacyPolicyUrl,
+  privacyOptions: () => void ads.showPrivacyOptions?.(),
+};
 connectShopUi(bus, uiState, shopSource);
+const syncStore = (): void => {
+  uiState.storeStatus.value = { purchases: purchases.status, ads: ads.status, privacyOptions: !!ads.privacyOptionsRequired };
+};
+syncStore();
+// Yerelde eklentileri başlat (UMP onayı dahil) → yarım kalan satın almaları geri yükle + üyelik durumunu oku.
+let restoring = false;
+const restoreStore = async (): Promise<void> => {
+  if (restoring || purchases.status !== 'ready') return;
+  restoring = true;
+  try {
+    await restorePurchases(purchases, flowCtx);
+  } finally {
+    restoring = false;
+  }
+};
+void providers.init().then(() => {
+  syncStore();
+  return restoreStore();
+});
 let nativeApp: NativeApp | null = null;
 mountUi(ui, uiState, combat, commands, econSource, shopCommands, shopSource, {
   exit: () => {
@@ -378,7 +394,10 @@ if (isNative()) {
       loop?.suspend();
       void saves.saveNow(combat).catch(() => {});
     },
-    resume: () => loop?.resume(),
+    resume: () => {
+      loop?.resume();
+      void restoreStore();
+    },
     back: onBack,
   });
 }
@@ -386,7 +405,7 @@ if (isNative()) {
 if (!debug) stats.el.style.display = 'none';
 if (debug) {
   (window as unknown as { __game: unknown }).__game = {
-    renderer, loop, setQuality, setGraphics, get probe() { return probe; }, get graphics() { return graphics; }, back: onBack, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock, shop, shopCommands,
+    renderer, loop, setQuality, setGraphics, get probe() { return probe; }, get graphics() { return graphics; }, back: onBack, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock, shop, shopCommands, providers, restoreStore,
     audio: { director: audio, backend: audioBackend, setAudio, get settings() { return audioSettings; } },
     /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
     grantOffline: (sec: number) => grantOffline(sec * 1000),

@@ -196,6 +196,8 @@ export const SHOP_TEXT = {
   confirmTitle: 'Satın alma onayı',
   confirmDiamonds: (price: number) => `${price} elmas harcanacak.`,
   confirmReal: (label: string) => `${label} (mock — ödeme alınmaz).`,
+  /** Yerel (Play): kesin fiyat Google Play penceresinde gösterilir. */
+  confirmStore: 'Ödeme Google Play penceresinde onaylanır.',
   confirm: 'Onayla',
   cancel: 'Vazgeç',
   notEnough: 'Yetersiz elmas',
@@ -219,4 +221,26 @@ export const SHOP_TEXT = {
     ad: 'Reklam ödülü',
   },
   toastColor: '#e8c26a',
+  // Görev 20: yerel sağlayıcı durumları
+  unavailable: 'Kullanılamaz',
+  storeUnavailable: 'Mağaza şu an kullanılamıyor (Google Play bağlantısı yok).',
+  adUnavailable: 'Reklam şu an kullanılamıyor',
+  loading: 'Bağlanıyor…',
+  fail: {
+    cancelled: 'Satın alma iptal edildi',
+    failed: 'Satın alma başarısız — ücret alınmadı',
+    pending: 'Ödeme bekleniyor — tamamlanınca ödül verilir',
+    unavailable: 'Mağaza kullanılamıyor',
+  },
+  adFail: {
+    unavailable: 'Şu an reklam yok, sonra tekrar dene',
+    skipped: 'Reklam bitmeden kapatıldı — ödül yok',
+    timeout: 'Reklam zaman aşımına uğradı',
+    failed: 'Reklam gösterilemedi',
+  },
+  noticeColor: '#b9a7a0',
+  privacyTitle: 'Gizlilik',
+  privacyPolicy: 'Gizlilik politikası',
+  privacySoon: 'Gizlilik politikası (yakında)',
+  privacyOptions: 'Reklam gizlilik seçenekleri',
 } as const;

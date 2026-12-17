@@ -1,6 +1,8 @@
 import { ACESFilmicToneMapping, PCFSoftShadowMap, SRGBColorSpace, WebGLRenderer } from 'three';
 import type { Camera, DirectionalLight, Scene } from 'three';
 import { QUALITY_PRESETS, type QualityLevel } from './QualitySettings';
+import { PostFx, PostFxSwitch } from './PostFx';
+import type { GradeDef } from '../data/arenas';
 
 /** WebGL2 renderer sarmalayıcı: resize, renk uzayı, tone mapping, kalite. */
 export class Renderer {
@@ -9,6 +11,9 @@ export class Renderer {
   private readonly shadowLights = new Set<DirectionalLight>();
   private readonly canvas: HTMLCanvasElement;
   private camera: (Camera & { aspect?: number; updateProjectionMatrix?: () => void }) | null = null;
+  /** Post-fx (Görev 15): yalnız preset.bloom (high) iken composer var. */
+  readonly post: PostFxSwitch<PostFx>;
+  private grade: GradeDef | null = null;
 
   constructor(canvas: HTMLCanvasElement, quality: QualityLevel) {
     const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'high-performance' });
@@ -19,7 +24,14 @@ export class Renderer {
     this.three.toneMapping = ACESFilmicToneMapping;
     this.three.toneMappingExposure = 1;
     this.three.shadowMap.type = PCFSoftShadowMap;
+    // Composer karede birden çok render yapar → istatistikleri kare başında elle sıfırla (dc/tri tüm geçişlerin toplamı).
+    this.three.info.autoReset = false;
     this.quality = quality;
+    this.post = new PostFxSwitch(() => {
+      const fx = new PostFx(this.three);
+      if (this.grade) fx.setGrade(this.grade);
+      return fx;
+    });
     this.applyQuality();
     window.addEventListener('resize', this.resize);
   }
@@ -45,11 +57,27 @@ export class Renderer {
     this.applyQuality();
   }
 
-  render(scene: Scene, camera: Camera): void {
-    this.three.render(scene, camera);
+  /** Composer etkin mi (high). */
+  get postFx(): PostFx | null {
+    return this.post.instance;
+  }
+
+  /** Arena ışık/renk ayarı (Görev 15): pozlama tüm kalitelerde, gerisi post-fx'te. */
+  setGrade(g: GradeDef): void {
+    this.grade = g;
+    this.three.toneMappingExposure = g.exposure;
+    this.post.instance?.setGrade(g);
+  }
+
+  render(scene: Scene, camera: Camera, dt?: number): void {
+    this.three.info.reset();
+    const fx = this.post.instance;
+    if (fx) fx.render(scene, camera, dt);
+    else this.three.render(scene, camera);
   }
 
   dispose(): void {
+    this.post.dispose();
     window.removeEventListener('resize', this.resize);
     this.three.dispose();
   }
@@ -61,6 +89,7 @@ export class Renderer {
     // Gölge aç/kapa malzemelerin yeniden derlenmesini gerektirir.
     this.three.shadowMap.needsUpdate = true;
     for (const l of this.shadowLights) this.applyShadow(l);
+    this.post.sync(p.bloom);
     this.resize();
   }
 
@@ -78,6 +107,7 @@ export class Renderer {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
     this.three.setSize(w, h, false);
+    this.post.instance?.setSize(w, h, this.three.getPixelRatio());
     const cam = this.camera;
     if (cam && cam.aspect !== undefined && cam.updateProjectionMatrix) {
       cam.aspect = w / h;

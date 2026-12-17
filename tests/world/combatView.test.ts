@@ -263,3 +263,53 @@ describe('CombatView + Combat (sim bağlantısı)', () => {
     view.dispose();
   });
 });
+
+describe('CombatView blob gölge + kamera ipuçları (Görev 15)', () => {
+  it('blob gölge yalnız low: örnek sayısı = kahraman + kullanımdaki düşman; kalite değişimiyle aç/kapa', () => {
+    const bus = new EventBus<GameEvents>();
+    const view = new CombatView(ARENA_GRAVEYARD, bus, { quality: 'low' });
+    view.update(0.016);
+    expect(view.blobs.count).toBe(1);
+    bus.emit('combat:spawn', { uid: 1, enemyId: 'skeleton_warrior', slot: 0, maxHp: 10, boss: false });
+    bus.emit('combat:spawn', { uid: 2, enemyId: 'dire_wolf', slot: 1, maxHp: 10, boss: false });
+    bus.emit('combat:spawn', { uid: 3, enemyId: 'grave_soldier', slot: 2, maxHp: 10, boss: false });
+    step(view, 0.6);
+    expect(view.inUse).toBe(3);
+    expect(view.blobs.count).toBe(4);
+    expect(view.blobs.mesh.visible).toBe(true);
+    bus.emit('quality:changed', { level: 'medium' });
+    view.update(0.016);
+    expect(view.blobs.count).toBe(0);
+    expect(view.blobs.mesh.visible).toBe(false);
+    bus.emit('quality:changed', { level: 'high' });
+    view.update(0.016);
+    expect(view.blobs.count).toBe(0);
+    bus.emit('quality:changed', { level: 'low' });
+    // Ölen düşman solup havuza dönünce gölgesi de gider.
+    bus.emit('combat:death', { uid: 1, side: 'enemy' });
+    view.update(0.016);
+    expect(view.blobs.count).toBe(4);
+    step(view, COMBAT_VIEW.corpseFadeStart + COMBAT_VIEW.fadeDuration + 0.2);
+    expect(view.inUse).toBe(2);
+    expect(view.blobs.count).toBe(3);
+    expect(view.blobs.count).toBeLessThanOrEqual(view.blobs.capacity);
+    view.dispose();
+  });
+
+  it('boss spawn → bossIntro (boss konumunda), faz → phasePunch; normal spawn ipucu vermez', () => {
+    const bus = new EventBus<GameEvents>();
+    const cues: GameEvents['camera:cue'][] = [];
+    bus.on('camera:cue', (p) => cues.push(p));
+    const view = new CombatView(ARENA_GRAVEYARD, bus);
+    bus.emit('combat:spawn', { uid: 1, enemyId: 'skeleton_warrior', slot: 0, maxHp: 10, boss: false });
+    expect(cues).toEqual([]);
+    bus.emit('combat:spawn', { uid: 2, enemyId: 'skeleton_warrior', slot: 3, maxHp: 10, boss: true });
+    expect(cues.length).toBe(1);
+    const v = view.byUid.get(2)!;
+    expect(cues[0]).toEqual({ cue: 'bossIntro', x: v.object.position.x, z: v.object.position.z });
+    bus.emit('boss:phase', { uid: 2, phase: 1, prev: 0, phases: 3, hp: 5, maxHp: 10, roarMs: 800 });
+    expect(cues[1]!.cue).toBe('phasePunch');
+    view.dispose();
+  });
+});
+

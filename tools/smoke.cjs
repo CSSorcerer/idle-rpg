@@ -23,7 +23,8 @@ const outDir = process.argv[3] ?? '.';
   const read = () =>
     page.evaluate(() => {
       const r = window.__game.renderer.three;
-      return { pr: r.getPixelRatio(), shadow: r.shadowMap.enabled, calls: r.info.render.calls };
+      // Görev 15: post-fx composer (yalnız high) ve blob gölge (yalnız low).
+      return { pr: r.getPixelRatio(), shadow: r.shadowMap.enabled, calls: r.info.render.calls, fx: !!window.__game.renderer.postFx, blobs: window.__game.view.blobs.count };
     });
   const results = {};
   for (const q of ['low', 'medium', 'high']) {
@@ -32,6 +33,9 @@ const outDir = process.argv[3] ?? '.';
     results[q] = await read();
   }
   await page.screenshot({ path: `${outDir}/smoke-high.png` });
+  // Post-fx (high) SwiftShader'da kareyi çok yavaşlatır → UI adımları medium'da sürer.
+  await page.click('button[data-quality="medium"]');
+  await page.waitForTimeout(300);
 
   // Savaş sunumu (Görev 5): sim olayları görünüme ulaşıyor mu?
   await page.waitForFunction(() => window.__game.combat.counters.hits > 3 && window.__game.combat.counters.kills > 0, null, { timeout: 30000 });
@@ -245,12 +249,41 @@ const outDir = process.argv[3] ?? '.';
   // Boss Arenası (Görev 13): ?stage=40 → ritüel arena, Kül Tacı, HUD boss barı; güçlü kahramanla (?level=1000) faz geçişi.
   await zonePage.goto(`${base}?debug&stage=40&seed=4&level=1000`);
   await zonePage.waitForFunction(() => window.__game && window.__game.combat.wave > 0, null, { timeout: 15000 });
-  await zonePage.waitForTimeout(3000);
-  await zonePage.screenshot({ path: `${outDir}/smoke-boss-arena.png` });
-  const boss = await zonePage.evaluate(() => {
+  // Görev 15: boss girişinde kamera sinematiği (bossIntro) → kamera–odak uzaklığı kısalır, sonra eski haline döner.
+  const camDist = () => {
+    const r = window.__game.rig;
+    const c = r.camera.position;
+    return { active: r.cueActive('bossIntro'), weight: r.cine.weight, dist: Math.hypot(c.x - r.focus.x, c.y - r.focus.y, c.z - r.focus.z), fov: r.camera.fov };
+  };
+  // Faz olaylarını baştan dinle (güçlü kahraman giriş beklenirken faz atlatabilir).
+  await zonePage.evaluate(() => {
     const g = window.__game;
     g.phaseEvents = [];
     g.bus.on('boss:phase', (p) => g.phaseEvents.push(p.phase));
+    g.introPhaseText = document.querySelector('#hud-boss-phase')?.textContent ?? '';
+  });
+  await zonePage.waitForFunction(() => window.__game.rig.cueActive('bossIntro') && window.__game.rig.cine.weight > 0.5, null, { timeout: 8000, polling: 30 });
+  const introCam = await zonePage.evaluate(camDist);
+  introCam.phaseText = await zonePage.evaluate(() => window.__game.introPhaseText);
+  await zonePage.screenshot({ path: `${outDir}/smoke-boss-intro.png` });
+  // Dinlenme ölçümü ipucu ağırlığı 0 olduğu aynı tick'te alınır (faz zoom-punch'ı araya girebilir).
+  const restCam = await (
+    await zonePage.waitForFunction(
+      () => {
+        const r = window.__game.rig;
+        if (r.cine.weight !== 0) return false;
+        const c = r.camera.position;
+        return { active: r.cueActive('bossIntro'), weight: 0, dist: Math.hypot(c.x - r.focus.x, c.y - r.focus.y, c.z - r.focus.z), fov: r.camera.fov };
+      },
+      null,
+      { timeout: 15000, polling: 30 },
+    )
+  ).jsonValue();
+  results.bossIntro = { introCam, restCam };
+  await zonePage.waitForTimeout(1000);
+  await zonePage.screenshot({ path: `${outDir}/smoke-boss-arena.png` });
+  const boss = await zonePage.evaluate(() => {
+    const g = window.__game;
     const v = [...g.view.byUid.values()][0];
     const out = {
       arena: g.arena.def.id,
@@ -301,6 +334,15 @@ const outDir = process.argv[3] ?? '.';
     results.low.pr === 1 &&
     results.high.pr === 2 &&
     results.medium.pr === 1.25 &&
+    results.high.fx === true &&
+    results.medium.fx === false &&
+    results.low.fx === false &&
+    results.low.blobs > 0 &&
+    results.medium.blobs === 0 &&
+    results.high.blobs === 0 &&
+    introCam.active &&
+    restCam.dist - introCam.dist > 0.3 &&
+    introCam.fov < restCam.fov &&
     combat.hits > 3 &&
     combat.pool > 0 &&
     combat.gold > 0 &&
@@ -367,7 +409,7 @@ const outDir = process.argv[3] ?? '.';
     boss.hud === 'Boss Arenası' &&
     boss.enemy === 'ash_crown' &&
     boss.bar &&
-    boss.phaseText === 'Faz 1/3' &&
+    introCam.phaseText === 'Faz 1/3' &&
     ['monoliths', 'monolithRunes', 'ritual', 'moon', 'moonHalo'].every((n) => boss.props.includes(n)) &&
     boss.layout <= 412 &&
     phase.events[0] >= 1 &&

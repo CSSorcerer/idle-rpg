@@ -11,7 +11,7 @@ import { Color, Group, Material, Mesh, MeshStandardMaterial, type Object3D } fro
 import type { ArenaDef } from '../data/arenas';
 import { HERO_KNIGHT } from '../data/characters';
 import { ENEMIES, type EnemyId } from '../data/enemies';
-import { COMBAT_VIEW } from '../data/presentation';
+import { BLOB_SHADOW, COMBAT_VIEW } from '../data/presentation';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import { HERO_UID } from '../sim/events';
@@ -21,7 +21,8 @@ import { AnimationController } from '../entities/AnimationController';
 import { DamageNumbers } from '../vfx/DamageNumbers';
 import { SkillVfx } from '../vfx/SkillVfx';
 import { RarityVfx } from '../vfx/RarityVfx';
-import type { QualityLevel } from '../render/QualitySettings';
+import { QUALITY_PRESETS, type QualityLevel } from '../render/QualitySettings';
+import { BlobShadows } from '../vfx/BlobShadows';
 import { ACTIVE_SKILLS, type ActiveSkillId } from '../data/skills';
 import { ZONES, type ZoneBossDef } from '../data/zones';
 import { zoneById } from '../sim/zones';
@@ -72,6 +73,8 @@ export class CombatView {
   readonly vfx = new SkillVfx();
   /** Nadirlik efektleri (Görev 14): ganimet ışık sütunu, kahraman aurası, Mythic rün shader'ı. */
   readonly rarity: RarityVfx;
+  /** Blob gölgeler (Görev 15): yalnız gerçek gölgenin kapalı olduğu kalitede (low). */
+  readonly blobs = new BlobShadows();
   /** Oluşturulmuş tüm düşman görünümleri (havuz). */
   readonly pool: EnemyView[] = [];
   /** Canlı sim birimi uid → görünüm (ölünce/despawn olunca silinir). */
@@ -110,7 +113,8 @@ export class CombatView {
         return false;
       },
     });
-    this.root.add(this.hero, this.numbers.mesh, this.vfx.points, this.rarity.root);
+    this.root.add(this.hero, this.numbers.mesh, this.vfx.points, this.rarity.root, this.blobs.mesh);
+    this.setQuality(opts.quality ?? 'medium');
     if (opts.freeze) this.freezePose(this.heroAnim);
 
     const on = <K extends keyof GameEvents>(k: K, fn: (p: GameEvents[K]) => void) => this.offs.push(bus.on(k, fn));
@@ -125,6 +129,12 @@ export class CombatView {
     on('zone:enter', (p) => {
       this.boss = zoneById(p.zone).boss;
     });
+    on('quality:changed', (p) => this.setQuality(p.level));
+  }
+
+  /** Kalite (Görev 15): gerçek gölge yoksa blob gölge. */
+  setQuality(level: QualityLevel): void {
+    this.blobs.enabled = QUALITY_PRESETS[level].shadowMapSize === 0;
   }
 
   /** Kullanımdaki (serbest olmayan) görünüm sayısı. */
@@ -167,6 +177,8 @@ export class CombatView {
     }
     this.root.add(o);
     this.byUid.set(uid, v);
+    // Boss girişi (Görev 15): kısa kamera yaklaşması/odak.
+    if (boss && !this.frozen) this.bus.emit('camera:cue', { cue: 'bossIntro', x, z });
   }
 
   private onAttack(attacker: number, target: number, windupMs: number, heavy: boolean): void {
@@ -194,6 +206,7 @@ export class CombatView {
     this.vfx.burst(p.x, y, p.z, B.phaseFxColor, 'hit');
     this.vfx.gather(p.x, y, p.z, B.phaseFxColor);
     this.shake(B.phaseShake);
+    this.bus.emit('camera:cue', { cue: 'phasePunch', x: p.x, z: p.z });
   }
 
   /** Yetenek: kahraman klibi (vuruş karesi windup'a hizalı) + başlangıç efekti. */
@@ -320,10 +333,34 @@ export class CombatView {
       if (!this.frozen && (v.state as ViewState) !== 'free') v.anim.update(dt);
     }
     this.faceTarget(dt);
+    this.updateBlobs();
     if (!this.frozen) this.heroAnim.update(dt);
     this.numbers.update(dt);
     this.vfx.update(dt);
     this.rarity.update(dt);
+  }
+
+  /** Blob gölgeleri: kahraman + serbest olmayan düşmanlar; yükselme/solma ile opaklık. */
+  private updateBlobs(): void {
+    const b = this.blobs;
+    b.begin();
+    if (b.enabled) {
+      const R = BLOB_SHADOW.radius;
+      const h = this.hero.position;
+      b.add(h.x, h.z, R.hero, 1);
+      const C = COMBAT_VIEW;
+      for (const v of this.pool) {
+        if (v.state === 'free') continue;
+        const kind = ENEMIES[v.id].kind;
+        const r = (kind === 'quadruped' ? R.quadruped : R.humanoid) * v.scale;
+        let a = 1;
+        if (v.state === 'spawn') a = Math.min(1, v.t / C.spawnDuration);
+        else if (v.state === 'fade') a = 1 - Math.min(1, v.t / C.fadeDuration);
+        const p = v.object.position;
+        b.add(p.x, p.z, r, a);
+      }
+    }
+    b.end();
   }
 
   dispose(): void {
@@ -337,6 +374,7 @@ export class CombatView {
     this.numbers.dispose();
     this.vfx.dispose();
     this.rarity.dispose();
+    this.blobs.dispose();
     this.root.removeFromParent();
   }
 

@@ -32,7 +32,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 | 12 | Zindan bölgesi + prosedürel ortam parçaları | 🟡 kod ✅ (sim + render test ✅), zindan arenası onay bekliyor |
 | 13 | Boss arenası + prosedürel büyük boss (özel iskelet) + çok fazlı savaş | 🟡 kod ✅ (sim fazlar + render/UI test + smoke ✅), Kül Tacı / Boss Arenası onay bekliyor |
 | 14 | Nadirlik VFX (aura, ışık sütunu, Mythic shader) | 🟡 kod ✅ (test + smoke ✅), görünüm onay bekliyor |
-| 15 | Görsel geçiş: post-fx (high), ışık/ortam düzenlemesi, kamera sinematikleri | ⬜ |
+| 15 | Görsel geçiş: post-fx (high), ışık/ortam düzenlemesi, kamera sinematikleri | 🟡 kod ✅ (test + smoke ✅), görünüm onay bekliyor |
 | 16 | Ses: Howler, müzik + sfx | ⬜ |
 | 17 | Ekonomi: elmas, günlük giriş, günlük görevler | ⬜ |
 

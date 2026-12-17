@@ -120,6 +120,8 @@ describe('olay → efekt (RarityVfx)', () => {
     const { hero } = heroWithRune();
     const shakes: number[] = [];
     bus.on('camera:shake', (p) => shakes.push(p.strength));
+    const cues: GameEvents['camera:cue'][] = [];
+    bus.on('camera:cue', (p) => cues.push(p));
     const fx = new RarityVfx(bus, hero, { sourcePosition: (uid, out) => (uid === 7 ? (out.set(2, 0, -3), true) : false) });
     bus.emit('loot:drop', { source: 7, item: item('common'), outcome: 'stored' });
     bus.emit('loot:drop', { source: 7, item: item('uncommon'), outcome: 'stored' });
@@ -136,6 +138,10 @@ describe('olay → efekt (RarityVfx)', () => {
     fx.update(0.016);
     expect(fx.beamCount).toBe(2);
     expect(shakes).toEqual([RARITY_VFX.beam.mythicShake]);
+    // Görev 15: yalnız mythic düşüşünde sütunun yerine kısa kamera odağı.
+    expect(cues.length).toBe(1);
+    expect(cues[0]!.cue).toBe('mythicFocus');
+    expect(Number.isFinite(cues[0]!.x) && Number.isFinite(cues[0]!.z)).toBe(true);
     // Kapasiteyi aşan düşüşler havuzu büyütmez.
     for (let i = 0; i < 20; i++) bus.emit('loot:drop', { source: 0, item: item('rare', i + 10), outcome: 'stored' });
     fx.update(0.016);

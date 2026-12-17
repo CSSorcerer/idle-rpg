@@ -209,4 +209,24 @@ describe('UI komutları', () => {
     cmd.setQuality('high');
     expect(quality).toEqual(['high']);
   });
+
+  it('geliştir: altın azalır, CP sinyali artar; XP/seviye sinyalleri sim ile aynı (Görev 9)', () => {
+    const { combat, state, cmd, tick } = setup();
+    const a = makeItem(700, 'rare', 4);
+    combat.inventory.add(a);
+    cmd.equip(a.uid);
+    expect(cmd.upgrade(a.uid)).toBe('gold');
+    combat.inventory.addGold(5000);
+    const g0 = state.gold.value, cp0 = state.cp.value;
+    expect(cmd.upgrade(a.uid)).toBe('ok');
+    expect(a.plus).toBe(1);
+    expect(state.gold.value).toBeLessThan(g0);
+    expect(state.cp.value).toBe(combat.heroPower);
+    expect(state.cp.value).toBeGreaterThan(cp0);
+    tick(6000);
+    expect(combat.hero.level).toBeGreaterThan(1);
+    expect([state.level.value, state.xp.value, state.xpNext.value]).toEqual([combat.hero.level, combat.heroXp, combat.heroXpNext]);
+    expect(state.maxHp.value).toBe(combat.hero.maxHp);
+    expect(state.cp.value).toBe(combat.heroPower);
+  });
 });

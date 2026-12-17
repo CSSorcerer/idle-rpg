@@ -45,6 +45,10 @@
 .hp-bar.low .hp-fill { animation: hp-pulse 0.8s ease-in-out infinite alternate; }
 @keyframes hp-pulse { from { filter: brightness(0.8); } to { filter: brightness(1.4); } }
 .hp-text { position: relative; display: block; text-align: center; font-size: 12px; line-height: 16px; font-weight: 700; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+.xp-row { display: flex; align-items: center; gap: 6px; margin-top: -2px; }
+.xp-level { font-size: 11px; font-weight: 800; color: var(--accent); text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; min-width: 34px; }
+.xp-bar { position: relative; flex: 1; height: 5px; border-radius: 3px; overflow: hidden; background: rgba(10, 10, 20, 0.8); border: 1px solid rgba(140, 170, 255, 0.25); }
+.xp-fill { position: absolute; inset: 0; transform-origin: left center; background: linear-gradient(90deg, #3a5fd0, #8fb4ff); transition: transform 0.25s ease-out; }
 .btn.boss-btn { align-self: center; pointer-events: auto; background: linear-gradient(180deg, #8c2a1e, #5a160f); border-color: #ff6b57; color: #ffe3dc; text-shadow: 0 1px 2px #000; }
 
 /* Bildirimler */
@@ -124,6 +128,14 @@
 .stat { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
 .stat b { color: var(--text); font-variant-numeric: tabular-nums; }
 .stat.main { font-size: 15px; color: var(--text); padding-bottom: 4px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.cell-plus { position: absolute; left: 3px; top: 1px; font-size: 10px; font-weight: 800; color: #ffd27a; text-shadow: 0 1px 2px #000; }
+.upgrade { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; padding: 6px 8px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: 8px; }
+.upgrade.maxed { justify-content: center; color: #ffd27a; font-weight: 700; min-height: 44px; }
+.upgrade-info { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.upgrade-btn { flex-direction: column; gap: 0; min-width: 112px; }
+.upgrade-btn small { display: flex; align-items: center; gap: 3px; }
+.upgrade-btn small .coin { width: 10px; height: 10px; display: inline-block; vertical-align: -1px; }
+.upgrade-btn .short { color: #ff8a7a; }
 .cp-delta { font-weight: 700; text-align: center; margin: 6px 0 10px; color: var(--muted); }
 .cp-delta.up { color: #5ed36a; }
 .cp-delta.down { color: #e26a5a; }
@@ -151,6 +163,7 @@
 .reward-label { flex: 1; min-width: 0; }
 .reward-label small { font-size: 11px; }
 .reward-val { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
+.reward-ico.xp { color: #8fb4ff; }
 .reward-ico { width: 18px; text-align: center; color: var(--muted); }
 .coin.big { width: 18px; height: 18px; }
 .btn.wide { width: 100%; font-size: 16px; }

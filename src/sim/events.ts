@@ -43,6 +43,14 @@ export interface LootEvents {
   'hero:equip': { slot: SlotId; item: Item | null; cp: number; maxHp: number };
 }
 
-export interface SimEvents extends CombatEvents, LootEvents {}
+/** İlerleme olayları (Görev 9). */
+export interface ProgressEvents {
+  /** XP kazanıldı (öldürme / çevrimdışı). xp = mevcut seviyedeki birikim, need = sonraki seviyeye gereken. */
+  'hero:xp': { gained: number; xp: number; need: number; level: number };
+  /** Seviye atlandı (tek seferde birden çok olabilir: level − prev). HP oranı korunur. */
+  'hero:levelup': { level: number; prev: number; maxHp: number; hp: number; cp: number };
+}
+
+export interface SimEvents extends CombatEvents, LootEvents, ProgressEvents {}
 
 export type SimEmit = <K extends keyof SimEvents>(type: K, payload: SimEvents[K]) => void;

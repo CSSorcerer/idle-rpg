@@ -151,7 +151,7 @@ describe('CP + ekipman statları', () => {
   it('Combat: kuşanılan silah vuruşları, göğüslük maxHP\'yi artırır (hero:equip olayı)', () => {
     const run = (gear: Item[]) => {
       const { log, emit } = recorder();
-      const c = new Combat({ seed: 11, emit, loot: false });
+      const c = new Combat({ seed: 11, emit, loot: false, xp: false });
       for (const g of gear) { c.inventory.add(g); c.inventory.equip(g.uid); }
       c.runTicks(600);
       const hits = log.filter((e) => e.type === 'combat:hit' && e.p.attacker === 0);

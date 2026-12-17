@@ -5,8 +5,9 @@
 import { ITEM_BASES, ITEM_STATS, RARITIES, SLOTS, type SlotId } from '../data/items';
 import { hashSeed } from '../core/rng';
 import type { Item } from '../sim/items';
+import { UPGRADE_RULES } from '../data/progression';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface SaveV1 {
   version: 1;
@@ -28,7 +29,14 @@ export interface SaveV1 {
   };
 }
 
-export type SaveData = SaveV1;
+/** v2 (Görev 9): kahraman XP birikimi + eşyalarda `plus` (+0…+20). */
+export interface SaveV2 extends Omit<SaveV1, 'version'> {
+  version: 2;
+  /** Mevcut seviyedeki XP birikimi. */
+  heroXp: number;
+}
+
+export type SaveData = SaveV2;
 
 type Json = Record<string, unknown>;
 
@@ -50,6 +58,20 @@ export const MIGRATIONS: ((d: Json) => Json)[] = [
       combatRng: hashSeed(`combat|${seed}`),
       loot: { nextItemUid: 1, rng: hashSeed(`loot|${seed}`) },
       inventory: { gold: d.gold ?? 0, stones: 0, autoEquip: true, items: [], equipped },
+    };
+  },
+  // v1 → v2: heroXp = 0, her eşyaya plus = 0 (çanta + yuvalar).
+  (d) => {
+    const withPlus = (it: unknown) => (isObj(it) ? { ...it, plus: it.plus ?? 0 } : it);
+    const inv = isObj(d.inventory) ? d.inventory : {};
+    const eq = isObj(inv.equipped) ? inv.equipped : {};
+    const equipped: Json = {};
+    for (const k of Object.keys(eq)) equipped[k] = eq[k] == null ? null : withPlus(eq[k]);
+    return {
+      ...d,
+      version: 2,
+      heroXp: 0,
+      inventory: { ...inv, items: Array.isArray(inv.items) ? inv.items.map(withPlus) : inv.items, equipped },
     };
   },
 ];
@@ -76,7 +98,7 @@ export function parseSave(raw: unknown): SaveData {
     cur = MIGRATIONS[v]!(cur);
     v++;
   }
-  return validateV1(cur);
+  return validateV2(cur);
 }
 
 function isObj(x: unknown): x is Json {
@@ -114,11 +136,18 @@ function validItem(x: unknown): Item {
     level: num(x, 'level', 1, true),
     main: stat(x.main),
     subs: x.subs.map(stat),
+    plus: plusField(x),
   };
 }
 
-function validateV1(d: Json): SaveV1 {
-  if (d.version !== 1) throw new SaveError('sürüm 1 değil');
+function plusField(x: Json): number {
+  const p = num(x, 'plus', 0, true);
+  if (p > UPGRADE_RULES.maxPlus) throw new SaveError('eşya plus');
+  return p;
+}
+
+function validateV2(d: Json): SaveV2 {
+  if (d.version !== 2) throw new SaveError('sürüm 2 değil');
   const loot = d.loot, inv = d.inventory;
   if (!isObj(loot) || !isObj(inv)) throw new SaveError('loot/inventory');
   if (!Array.isArray(inv.items) || !isObj(inv.equipped)) throw new SaveError('envanter');
@@ -140,12 +169,13 @@ function validateV1(d: Json): SaveV1 {
   }
   const maxUid = uids.size ? Math.max(...uids) : 0;
   return {
-    version: 1,
+    version: 2,
     savedAt: num(d, 'savedAt', 0),
     seed: num(d, 'seed', 0, true) >>> 0,
     stage: num(d, 'stage', 1, true),
     farming: bool(d, 'farming'),
     heroLevel: num(d, 'heroLevel', 1, true),
+    heroXp: num(d, 'heroXp', 0),
     combatRng: num(d, 'combatRng', 0, true) >>> 0,
     loot: { nextItemUid: Math.max(nextItemUid, maxUid + 1), rng: num(loot, 'rng', 0, true) >>> 0 },
     inventory: {

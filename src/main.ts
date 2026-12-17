@@ -84,7 +84,7 @@ const grantOffline = (ms: number): void => {
   );
   pendingOfflineMs = 0;
   if (est.kills === 0) return;
-  uiState.offline.value = applyOffline(est, combat.inventory, combat.loot);
+  uiState.offline.value = applyOffline(est, combat.inventory, combat.loot, combat);
   void saves.saveNow(combat).catch(() => {});
 };
 if (loaded.save) grantOffline(offlineElapsedMs(loaded.save.savedAt, Date.now()));
@@ -93,7 +93,7 @@ saves.start(combat);
 let loop: GameLoop | null = null;
 const debug = import.meta.env.DEV || params.has('debug');
 const stats = new StatsPanel(ui, renderer.three, setQuality, () =>
-  `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}\ncp  ${combat.heroPower} g${combat.inventory.gold} i${combat.inventory.count}`,
+  `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}\nlv  ${combat.hero.level} xp ${combat.heroXp}/${combat.heroXpNext}\ncp  ${combat.heroPower} g${combat.inventory.gold} i${combat.inventory.count}`,
 );
 
 loop = new GameLoop({

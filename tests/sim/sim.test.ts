@@ -256,7 +256,7 @@ describe('Combat akışı', () => {
 
   it('taban kahraman ilk aşamaları geçer, yüksek aşamada duvara toslar', () => {
     const c = new Combat({ seed: 99 });
-    c.fastForward(10 * 60 * 10); // 10 dk
+    c.fastForward(30 * 60 * 10); // 30 dk (Görev 9: seviye atlama duvarı geciktirir)
     expect(c.counters.stagesCleared).toBeGreaterThanOrEqual(3);
     expect(c.counters.heroDeaths + c.counters.bossFails).toBeGreaterThan(0);
   });

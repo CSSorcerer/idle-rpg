@@ -157,3 +157,56 @@ export const RARITY_VFX = {
   /** Mythic rün shader'ı: kırmızı ↔ altın akış (gövde boyunca yukarı), parıltı. */
   mythic: { colorA: 0xe0342b, colorB: 0xffc24a, intensity: 3.2, flowScale: 3.5, flowSpeed: 2.2, sparkle: 2.5 },
 } as const;
+
+/** Kamera sinematik ipuçları (Görev 15). `camera:cue` olayıyla tetiklenir; `CameraRig` ofset eğrisini oynatır. */
+export type CameraCueId = 'bossIntro' | 'phasePunch' | 'mythicFocus';
+
+/**
+ * Kısa kamera ofset eğrisi: zarf = yumuşak giriş (`attack`) → tutma → yumuşak çıkış (`release`), toplam `duration` sn.
+ * Zarf ağırlığıyla: kamera bakış noktasına `zoom` oranında yaklaşır, odak hedef noktaya `lean` oranında kayar
+ * (yalnız x/z), kamera `lift` m yükselir (negatif = alçalır), FOV `fov` derece değişir. Eşzamanlı ipuçları toplanır.
+ * Zaman kareden bağımsızdır (birikmiş süre); sim'e yazılmaz.
+ */
+export interface CameraCueDef {
+  duration: number;
+  attack: number;
+  release: number;
+  zoom: number;
+  lean: number;
+  lift: number;
+  fov: number;
+}
+
+export const CAMERA_CUES: Readonly<Record<CameraCueId, CameraCueDef>> = {
+  /** Boss girişi: boss'a doğru eğilip yaklaşma, hafif alçalma (boss'u iri gösterir). */
+  bossIntro: { duration: 2.2, attack: 0.55, release: 0.8, zoom: 0.12, lean: 0.18, lift: -0.35, fov: -2.5 },
+  /** Faz geçişi: kısa zoom-punch. */
+  phasePunch: { duration: 0.5, attack: 0.07, release: 0.38, zoom: 0.16, lean: 0.12, lift: 0, fov: -3 },
+  /** Mythic düşüşü: sütuna kısa odak. */
+  mythicFocus: { duration: 1.6, attack: 0.35, release: 0.7, zoom: 0.12, lean: 0.3, lift: 0.25, fov: -2 },
+};
+
+export const CAMERA_CUE_IDS: readonly CameraCueId[] = ['bossIntro', 'phasePunch', 'mythicFocus'];
+
+/**
+ * Blob gölge (Görev 15, TD-10): yalnız `low` kalitede (gerçek gölge kapalıyken) karakterlerin altında yumuşak
+ * koyu disk. Tek InstancedMesh (tek draw call). Yarıçap m (ölçekle çarpılır).
+ */
+export const BLOB_SHADOW = {
+  /** 1 kahraman + 6 canlı + solan cesetler. */
+  capacity: 12,
+  radius: { hero: 0.75, humanoid: 0.65, quadruped: 0.75 },
+  /** Merkez koyuluğu (0..1) ve zeminden yükseklik (z-fighting önleme). */
+  opacity: 0.8,
+  y: 0.02,
+} as const;
+
+/**
+ * Post-fx (Görev 15, TD-10): yalnız `high`. Bloom (UnrealBloomPass; dahili yarım çözünürlük mip zinciri) +
+ * vinyet/renk derecelendirme (tek tam ekran geçiş, ton eşlemeden önce doğrusal HDR'de). Arena başına
+ * ince ayar `ArenaDef.grade`. `msaa` = composer hedefinin örnek sayısı (WebGL2).
+ */
+export const POST_FX = {
+  msaa: 4,
+  bloom: { strength: 0.55, radius: 0.45, threshold: 1.05 },
+} as const;

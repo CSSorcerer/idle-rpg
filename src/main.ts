@@ -54,6 +54,7 @@ const combat = loaded.save
 const startArena = ARENAS[zoneForStage(combat.stage).arena];
 const arena = new Arena(startArena, renderer.three);
 renderer.addShadowLight(arena.sun);
+renderer.setGrade(startArena.grade);
 
 const camera = new PerspectiveCamera(startArena.camera.fov, 1, 0.1, 80);
 const rig = new CameraRig(camera, startArena.camera, bus);
@@ -67,7 +68,10 @@ fadeEl.id = 'fade';
 canvas.after(fadeEl);
 const transition = new ZoneTransition();
 const applyArena = (def: ArenaDef): void => {
-  if (arena.load(def)) rig.setDef(def.camera);
+  if (arena.load(def)) {
+    rig.setDef(def.camera);
+    renderer.setGrade(def.grade);
+  }
 };
 bus.on('zone:enter', (p) => {
   const def = ARENAS[zoneById(p.zone).arena];
@@ -119,7 +123,7 @@ let loop: GameLoop | null = null;
 let debugItemUid = 9_000_000;
 const debug = import.meta.env.DEV || params.has('debug');
 const stats = new StatsPanel(ui, renderer.three, setQuality, () =>
-  `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}\nlv  ${combat.hero.level} xp ${combat.heroXp}/${combat.heroXpNext}\ncp  ${combat.heroPower} g${combat.inventory.gold} i${combat.inventory.count}`,
+  `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}${renderer.postFx ? ' fx' : ''}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}\nlv  ${combat.hero.level} xp ${combat.heroXp}/${combat.heroXpNext}\ncp  ${combat.heroPower} g${combat.inventory.gold} i${combat.inventory.count}`,
 );
 
 loop = new GameLoop({
@@ -141,7 +145,7 @@ loop = new GameLoop({
     }
     rig.update(dt);
     arena.setFocus(rig.focus);
-    renderer.render(arena.scene, camera);
+    renderer.render(arena.scene, camera, dt);
     stats.update(frameMs);
   },
 });

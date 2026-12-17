@@ -103,6 +103,23 @@ export interface ArenaDef {
   layout: { hero: readonly [number, number]; enemies: readonly (readonly [number, number])[] };
   /** Arenaya özgü kamera ayarı (bölge geçişinde uygulanır). */
   camera: CameraRigDef;
+  /** Işık/renk ince ayarı (Görev 15): pozlama tüm kalitelerde, gerisi yalnız high post-fx'te. */
+  grade: GradeDef;
+}
+
+/**
+ * Arena renk derecelendirmesi (Görev 15). `exposure` = ton eşleme pozlaması (tüm kaliteler). Yalnız high
+ * (post-fx): `bloom` = `POST_FX.bloom.strength` çarpanı, `saturation`/`contrast` (1 = nötr), `tint` = çarpımsal
+ * renk (sRGB hex; 0xffffff nötr), `vignette` = kenar koyulaşması (0..1), `vignetteColor` kenar tonu.
+ */
+export interface GradeDef {
+  exposure: number;
+  bloom: number;
+  saturation: number;
+  contrast: number;
+  tint: number;
+  vignette: number;
+  vignetteColor: number;
 }
 
 export interface CameraRigDef {
@@ -194,6 +211,7 @@ export const ARENA_GRAVEYARD: ArenaDef = {
   },
   layout: BATTLE_LAYOUT,
   camera: CAMERA_RIG_DEFAULT,
+  grade: { exposure: 1.05, bloom: 1, saturation: 1.06, contrast: 1.05, tint: 0xf4f0ff, vignette: 0.42, vignetteColor: 0x0a0812 },
 };
 
 /**
@@ -249,6 +267,7 @@ export const ARENA_DARK_FOREST: ArenaDef = {
   },
   layout: BATTLE_LAYOUT,
   camera: { ...CAMERA_RIG_DEFAULT, fov: 50 },
+  grade: { exposure: 1.08, bloom: 1.1, saturation: 1.04, contrast: 1.06, tint: 0xe8f0ff, vignette: 0.48, vignetteColor: 0x060a14 },
 };
 
 /**
@@ -329,6 +348,7 @@ export const ARENA_DUNGEON: ArenaDef = {
   },
   layout: BATTLE_LAYOUT,
   camera: CAMERA_RIG_DEFAULT,
+  grade: { exposure: 1.0, bloom: 1.15, saturation: 1.08, contrast: 1.08, tint: 0xfff0e0, vignette: 0.5, vignetteColor: 0x120804 },
 };
 
 /**
@@ -388,6 +408,7 @@ export const ARENA_BOSS: ArenaDef = {
   },
   layout: BATTLE_LAYOUT,
   camera: { ...CAMERA_RIG_DEFAULT, fov: 50, lookOffset: [0, 1.5, -2.0] },
+  grade: { exposure: 1.0, bloom: 1.25, saturation: 1.1, contrast: 1.1, tint: 0xfff0ee, vignette: 0.55, vignetteColor: 0x140404 },
 };
 
 /** Arena kaydı: bölge `arena` kimliği → tanım. */

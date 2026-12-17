@@ -319,7 +319,11 @@ export class RarityVfx {
     const i = this.beams.spawn(x, z, rarity);
     const n = budgeted(def.sparks, this.quality);
     if (n > 0) emitBeamSparks(this.particles.pool, this.rng, x, z, def, n, rarityRgb(rarity));
-    if (rarity === 'mythic') this.bus.emit('camera:shake', { strength: RARITY_VFX.beam.mythicShake });
+    if (rarity === 'mythic') {
+      this.bus.emit('camera:shake', { strength: RARITY_VFX.beam.mythicShake });
+      // Görev 15: sütuna kısa kamera odağı.
+      this.bus.emit('camera:cue', { cue: 'mythicFocus', x, z });
+    }
     return i;
   }
 

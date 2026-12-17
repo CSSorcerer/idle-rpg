@@ -9,6 +9,8 @@ import { CombatView } from './world/CombatView';
 import { Combat } from './sim/Combat';
 import { ARENA_GRAVEYARD, CAMERA_RIG_DEFAULT } from './data/arenas';
 import { StatsPanel } from './debug/StatsPanel';
+import { connectUi, createCommands, createUiState } from './ui/state';
+import { mountUi } from './ui/App';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -48,7 +50,16 @@ const setQuality = (level: QualityLevel): void => {
   bus.emit('quality:changed', { level });
 };
 
+// UI (Görev 7, TD-04): bus → sinyaller; komutlar tek arayüzden sim'e.
+const uiState = createUiState(initialQuality);
+connectUi(bus, uiState, combat);
+const commands = createCommands(combat, setQuality, () => {
+  uiState.autoEquip.value = combat.inventory.autoEquip;
+});
+mountUi(ui, uiState, combat, commands);
+
 let loop: GameLoop | null = null;
+const debug = import.meta.env.DEV || params.has('debug');
 const stats = new StatsPanel(ui, renderer.three, setQuality, () =>
   `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}\ncp  ${combat.heroPower} g${combat.inventory.gold} i${combat.inventory.count}`,
 );
@@ -72,6 +83,7 @@ loop = new GameLoop({
 loop.bindVisibility();
 loop.start();
 
-if (import.meta.env.DEV || params.has('debug')) {
-  (window as unknown as { __game: unknown }).__game = { renderer, loop, setQuality, arena, rig, combat, view, bus };
+if (!debug) stats.el.style.display = 'none';
+if (debug) {
+  (window as unknown as { __game: unknown }).__game = { renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands };
 }

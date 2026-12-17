@@ -1,0 +1,232 @@
+/**
+ * UI durumu (Görev 7, TD-04): @preact/signals sinyalleri + bus → sinyal köprüsü.
+ * UI sim'e yazmaz; okuma bus olaylarından ve salt-okunur `UiSource` görünümünden, yazma `UiCommands` üzerinden.
+ */
+import { batch, signal, type Signal } from '@preact/signals';
+import { RARITIES, RARITY_DEFS, type SlotId } from '../data/items';
+import { UI_RULES } from '../data/ui';
+import type { EventBus } from '../core/EventBus';
+import type { GameEvents } from '../core/events';
+import type { QualityLevel } from '../render/QualitySettings';
+import type { Inventory } from '../sim/inventory';
+import type { Item } from '../sim/items';
+import { HERO_UID } from '../sim/events';
+import { itemName, rarityName } from './format';
+
+/** Sim'in UI'nin okuduğu kısmı (Combat yapısal olarak uyar). */
+export interface UiSource {
+  readonly hero: { readonly hp: number; readonly maxHp: number };
+  readonly stage: number;
+  readonly wave: number;
+  readonly isBossStage: boolean;
+  readonly farming: boolean;
+  readonly bossTimerMs: number;
+  readonly heroPower: number;
+  readonly inventory: Readonly<Pick<Inventory, 'items' | 'equipped' | 'capacity' | 'gold' | 'stones' | 'autoEquip' | 'powerDelta'>>;
+}
+
+/** UI'nin sim'e/uygulamaya verdiği komutlar — tek giriş noktası. */
+export interface UiCommands {
+  equip(uid: number): boolean;
+  unequip(slot: SlotId): boolean;
+  sell(uid: number): number;
+  salvage(uid: number): { gold: number; stones: number } | null;
+  setAutoEquip(on: boolean): void;
+  challengeBoss(): void;
+  setQuality(level: QualityLevel): void;
+}
+
+export interface CommandTarget {
+  readonly inventory: Pick<Inventory, 'equip' | 'unequip' | 'sell' | 'salvage' | 'autoEquip'>;
+  challengeBoss(): void;
+}
+
+export function createCommands(target: CommandTarget, setQuality: (q: QualityLevel) => void, after?: () => void): UiCommands {
+  const done = <T>(v: T): T => {
+    after?.();
+    return v;
+  };
+  return {
+    equip: (uid) => done(target.inventory.equip(uid)),
+    unequip: (slot) => done(target.inventory.unequip(slot)),
+    sell: (uid) => done(target.inventory.sell(uid)),
+    salvage: (uid) => done(target.inventory.salvage(uid)),
+    setAutoEquip: (on) => {
+      (target.inventory as { autoEquip: boolean }).autoEquip = on;
+      after?.();
+    },
+    challengeBoss: () => done(target.challengeBoss()),
+    setQuality: (q) => done(setQuality(q)),
+  };
+}
+
+export interface Toast {
+  id: number;
+  text: string;
+  sub: string;
+  color: string;
+  until: number;
+}
+
+export type Tab = 'battle' | 'inventory' | 'skills' | 'settings';
+
+export interface UiState {
+  hp: Signal<number>;
+  maxHp: Signal<number>;
+  gold: Signal<number>;
+  stones: Signal<number>;
+  bagCount: Signal<number>;
+  bagCapacity: Signal<number>;
+  cp: Signal<number>;
+  stage: Signal<number>;
+  wave: Signal<number>;
+  boss: Signal<boolean>;
+  farming: Signal<boolean>;
+  /** Boss süresinden kalan tam saniye (boss değilse 0). */
+  bossSecs: Signal<number>;
+  autoEquip: Signal<boolean>;
+  quality: Signal<QualityLevel>;
+  /** Envanter/ekipman her değiştiğinde artar (bileşenler listeyi kaynaktan yeniden okur). */
+  invVersion: Signal<number>;
+  toasts: Signal<readonly Toast[]>;
+  tab: Signal<Tab>;
+  /** Seçili eşya (detay paneli); null = kapalı. */
+  selected: Signal<number | null>;
+}
+
+export function createUiState(quality: QualityLevel = 'medium'): UiState {
+  return {
+    hp: signal(0),
+    maxHp: signal(1),
+    gold: signal(0),
+    stones: signal(0),
+    bagCount: signal(0),
+    bagCapacity: signal(0),
+    cp: signal(0),
+    stage: signal(1),
+    wave: signal(0),
+    boss: signal(false),
+    farming: signal(false),
+    bossSecs: signal(0),
+    autoEquip: signal(true),
+    quality: signal(quality),
+    invVersion: signal(0),
+    toasts: signal([]),
+    tab: signal('battle'),
+    selected: signal(null),
+  };
+}
+
+export interface BridgeOptions {
+  now?: () => number;
+}
+
+const MIN_TOAST_RANK = RARITIES.indexOf(UI_RULES.toastMinRarity);
+
+/** Bus olaylarını sinyallere bağlar. Döner: bağlantıyı kesen fonksiyon. */
+export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSource, opts: BridgeOptions = {}): () => void {
+  const now = opts.now ?? (() => performance.now());
+  let toastId = 0;
+
+  const syncInventory = (): void => {
+    const inv = src.inventory;
+    state.gold.value = inv.gold;
+    state.stones.value = inv.stones;
+    state.bagCount.value = inv.items.length;
+    state.bagCapacity.value = inv.capacity;
+    state.autoEquip.value = inv.autoEquip;
+    state.invVersion.value++;
+    const sel = state.selected.value;
+    if (sel !== null && !findItem(src, sel)) state.selected.value = null;
+  };
+  const syncHero = (): void => {
+    state.hp.value = src.hero.hp;
+    state.maxHp.value = Math.max(1, src.hero.maxHp);
+    state.cp.value = src.heroPower;
+  };
+  const syncStage = (): void => {
+    state.stage.value = src.stage;
+    state.wave.value = src.wave;
+    state.boss.value = src.isBossStage;
+    state.farming.value = src.farming;
+    state.bossSecs.value = src.isBossStage ? Math.ceil(Math.max(0, src.bossTimerMs) / 1000) : 0;
+  };
+  const prune = (): void => {
+    const list = state.toasts.value;
+    if (list.length === 0) return;
+    const t = now();
+    if (list[0]!.until > t) return;
+    state.toasts.value = list.filter((x) => x.until > t);
+  };
+
+  batch(() => {
+    syncHero();
+    syncStage();
+    syncInventory();
+  });
+
+  const offs = [
+    bus.on('combat:hit', (p) => {
+      if (p.target === HERO_UID) state.hp.value = p.hp;
+    }),
+    bus.on('combat:death', (p) => {
+      if (p.side === 'hero') state.hp.value = 0;
+    }),
+    bus.on('hero:heal', (p) =>
+      batch(() => {
+        state.hp.value = p.hp;
+        state.maxHp.value = Math.max(1, p.maxHp);
+      }),
+    ),
+    bus.on('hero:equip', (p) =>
+      batch(() => {
+        state.cp.value = p.cp;
+        state.maxHp.value = Math.max(1, p.maxHp);
+        state.hp.value = src.hero.hp;
+        syncInventory();
+      }),
+    ),
+    bus.on('inventory:changed', () => batch(syncInventory)),
+    bus.on('stage:start', () =>
+      batch(() => {
+        syncStage();
+        syncHero();
+      }),
+    ),
+    bus.on('wave:start', () => batch(syncStage)),
+    bus.on('stage:fail', () => batch(syncStage)),
+    bus.on('sim:tick', () => {
+      if (state.boss.value) state.bossSecs.value = Math.ceil(Math.max(0, src.bossTimerMs) / 1000);
+      prune();
+    }),
+    bus.on('quality:changed', (p) => {
+      state.quality.value = p.level;
+    }),
+    bus.on('loot:drop', (p) => {
+      const item = p.item;
+      if (RARITIES.indexOf(item.rarity) < MIN_TOAST_RANK) return;
+      const toast: Toast = {
+        id: ++toastId,
+        text: `${rarityName(item)} ${itemName(item)}`,
+        sub: p.outcome === 'equipped' ? 'kuşanıldı' : p.outcome === 'sold' ? 'çanta dolu — satıldı' : `Sv ${item.level}`,
+        color: RARITY_DEFS[item.rarity].color,
+        until: now() + UI_RULES.toastMs,
+      };
+      const list = state.toasts.value;
+      state.toasts.value = [...list.slice(Math.max(0, list.length - UI_RULES.toastMax + 1)), toast];
+    }),
+  ];
+  return () => {
+    for (const off of offs) off();
+  };
+}
+
+/** Çantada veya yuvada uid'li eşyayı bul. */
+export function findItem(src: UiSource, uid: number): { item: Item; equipped: boolean } | null {
+  for (const it of src.inventory.items) if (it.uid === uid) return { item: it, equipped: false };
+  for (const k in src.inventory.equipped) {
+    const it = src.inventory.equipped[k as SlotId];
+    if (it && it.uid === uid) return { item: it, equipped: true };
+  }
+  return null;
+}

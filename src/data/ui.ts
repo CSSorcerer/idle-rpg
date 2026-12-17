@@ -1,0 +1,57 @@
+/**
+ * UI metinleri ve ayarları (Görev 7). Eşya/yuva/nadirlik/stat adları, bildirim kuralları.
+ * Saf veri — `src/ui/` okur.
+ */
+import type { ItemBaseId, ItemStatId, RarityId, SlotId } from './items';
+
+export const SLOT_NAMES: Record<SlotId, string> = {
+  weapon: 'Silah',
+  helmet: 'Kask',
+  chest: 'Göğüslük',
+  gloves: 'Eldiven',
+  boots: 'Çizme',
+};
+
+export const RARITY_NAMES: Record<RarityId, string> = {
+  common: 'Sıradan',
+  uncommon: 'Nadir Olmayan',
+  rare: 'Nadir',
+  epic: 'Destansı',
+  legendary: 'Efsanevi',
+  mythic: 'Mitik',
+};
+
+export const ITEM_NAMES: Record<ItemBaseId, string> = {
+  rusted_sword: 'Paslı Kılıç',
+  war_axe: 'Savaş Baltası',
+  iron_helm: 'Demir Miğfer',
+  bone_crown: 'Kemik Taç',
+  chain_mail: 'Zincir Zırh',
+  plate_armor: 'Plaka Zırh',
+  leather_gloves: 'Deri Eldiven',
+  iron_gauntlets: 'Demir Eldiven',
+  worn_boots: 'Eski Çizme',
+  greaves: 'Baldırlık',
+};
+
+/** Stat adı + biçim (pct: 0.03 → %3). */
+export const STAT_LABELS: Record<ItemStatId, { name: string; pct: boolean }> = {
+  hp: { name: 'Can', pct: false },
+  atk: { name: 'Saldırı', pct: false },
+  def: { name: 'Savunma', pct: false },
+  critRate: { name: 'Kritik Şansı', pct: true },
+  critDmg: { name: 'Kritik Hasarı', pct: true },
+  atkSpeed: { name: 'Saldırı Hızı', pct: true },
+  hpPct: { name: 'Can', pct: true },
+  atkPct: { name: 'Saldırı', pct: true },
+};
+
+export const UI_RULES = {
+  /** Bu nadirlik ve üstü düşünce bildirim gösterilir. */
+  toastMinRarity: 'rare' as RarityId,
+  /** Bildirim ekranda kalma süresi (ms) ve aynı anda en çok bildirim. */
+  toastMs: 2600,
+  toastMax: 3,
+  /** HP bu oranın altına inince bar kırmızı yanıp söner. */
+  lowHpRatio: 0.3,
+} as const;

@@ -7,8 +7,8 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 | # | Görev | Durum |
 |---|---|---|
 | 0 | Mimari, klasör yapısı, hafıza dosyaları | ✅ |
-| 1 | Vite+TS+Three iskeleti, GameLoop, renderer, resize, FPS/draw-call paneli, kalite ayarı, test kurulumu, web'de yayın (Pages) | ⬜ |
-| 2 | Prosedürel humanoid: kodla iskelet + birleşik SkinnedMesh + temel zırh parçaları, önbellek | ⬜ |
+| 1 | Vite+TS+Three iskeleti, GameLoop, renderer, resize, FPS/draw-call paneli, kalite ayarı, test kurulumu, web'de yayın (Pages) | 🟡 kod ✅, Pages ayarı kullanıcıda |
+| 2 | Prosedürel humanoid: kodla iskelet + birleşik SkinnedMesh + temel zırh parçaları, önbellek | ✅ |
 | 2b | Kodda animasyon klipleri (Idle/Run/Attack/Hit/Death) + AnimationController (crossfade) | ⬜ |
 | 3 | Ortam temeli: arena zemin, ışık, gölge, sis, kamera rig'i (hafif takip + sarsıntı) | ⬜ |
 

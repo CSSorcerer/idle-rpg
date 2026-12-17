@@ -95,8 +95,8 @@ export function buildClip<B extends string>(def: ClipDef<B>): AnimationClip {
 /** Bir iskelet türünün klip seti (AnimationController bunu bağlar). */
 export interface ClipSet {
   clips: ReadonlyMap<string, AnimationClip>;
-  /** Yalnızca loop/hold bilgisi okunur; kemik türünden bağımsız. */
-  defs: ReadonlyMap<string, Pick<ClipDef<string>, 'name' | 'duration' | 'loop' | 'hold'>>;
+  /** Yalnızca loop/hold/impact bilgisi okunur; kemik türünden bağımsız. */
+  defs: ReadonlyMap<string, Pick<ClipDef<string>, 'name' | 'duration' | 'loop' | 'hold' | 'impact'>>;
 }
 /** @deprecated ClipSet kullan. */
 export type HumanoidClipSet = ClipSet;

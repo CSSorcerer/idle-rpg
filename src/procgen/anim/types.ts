@@ -32,5 +32,7 @@ export interface ClipDef<B extends string = BoneName> {
    * (koşu gibi simetrik döngüler).
    */
   mirrorHalf?: boolean;
+  /** Saldırı kliplerinde vuruş anı (sn) — sim `windupMs` ile hizalamak için (Görev 5). */
+  impact?: number;
   keys: PoseKey<B>[];
 }

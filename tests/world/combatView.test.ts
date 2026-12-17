@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import { EventBus } from '../../src/core/EventBus';
+import type { GameEvents } from '../../src/core/events';
+import { ARENA_GRAVEYARD } from '../../src/data/arenas';
+import { WAVE_RULES } from '../../src/data/combat';
+import { COMBAT_VIEW } from '../../src/data/presentation';
+import { getHumanoidClips } from '../../src/procgen/anim/clipBuilder';
+import { AnimationController } from '../../src/entities/AnimationController';
+import { createHumanoid } from '../../src/procgen/humanoid/HumanoidGenerator';
+import { HERO_KNIGHT } from '../../src/data/characters';
+import { Combat } from '../../src/sim/Combat';
+import { HERO_UID } from '../../src/sim/events';
+import { CombatView } from '../../src/world/CombatView';
+
+function setup() {
+  const bus = new EventBus<GameEvents>();
+  const shakes: number[] = [];
+  bus.on('camera:shake', (p) => shakes.push(p.strength));
+  const view = new CombatView(ARENA_GRAVEYARD, bus);
+  return { bus, view, shakes };
+}
+
+const step = (view: CombatView, sec: number, dt = 0.05) => {
+  for (let t = 0; t < sec; t += dt) view.update(dt);
+};
+
+describe('AnimationController.playSynced', () => {
+  it('vuruş karesi windup ile hizalı (ortadan başla / yavaşlat)', () => {
+    const ac = new AnimationController(createHumanoid(HERO_KNIGHT));
+    const clip = getHumanoidClips().clips.get('Attack1')!;
+    const impact = ac.impactTime('Attack1');
+    expect(impact).toBeCloseTo(0.42);
+    ac.playSynced('Attack1', 0.35, 0);
+    const a = ac.mixer.existingAction(clip)!;
+    expect(a.time).toBeCloseTo(impact - 0.35);
+    expect(a.getEffectiveTimeScale()).toBe(1);
+    // 0.35 sn sonra klip vuruş anında.
+    ac.update(0.35);
+    expect(a.time).toBeCloseTo(impact, 3);
+    ac.playSynced('Attack1', 0.6, 0);
+    expect(a.time).toBe(0);
+    expect(a.getEffectiveTimeScale()).toBeCloseTo(impact / 0.6);
+    ac.dispose();
+  });
+});
+
+describe('CombatView olay → görünüm', () => {
+  it('spawn → yükselme → alive; attack/hit/death → klipler, sayılar, sarsıntı; havuza dönüş ve yeniden kullanım', () => {
+    const { bus, view, shakes } = setup();
+    bus.emit('combat:spawn', { uid: 1, enemyId: 'skeleton_warrior', slot: 0, maxHp: 10, boss: false });
+    const v = view.byUid.get(1)!;
+    expect(v.state).toBe('spawn');
+    expect(v.object.parent).toBe(view.root);
+    expect(v.object.position.y).toBeLessThan(0);
+    const [sx, sz] = ARENA_GRAVEYARD.layout.enemies[0]!;
+    expect(v.object.position.x).toBe(sx);
+    expect(v.object.position.z).toBe(sz);
+    step(view, COMBAT_VIEW.spawnDuration + 0.1);
+    expect(v.state).toBe('alive');
+    expect(v.object.position.y).toBe(0);
+
+    bus.emit('combat:attack', { attacker: HERO_UID, target: 1, windupMs: 350 });
+    expect(view.heroAnim.clip).toBe('Attack1');
+    expect(view.heroTargetUid).toBe(1);
+    bus.emit('combat:hit', { attacker: HERO_UID, target: 1, amount: 12, crit: false, hp: 5 });
+    expect(v.anim.clip).toBe('Hit');
+    expect(view.numbers.pool.active).toBe(1);
+    bus.emit('combat:hit', { attacker: HERO_UID, target: 1, amount: 30, crit: true, hp: 1 });
+    expect(view.numbers.pool.items.some((n) => n.active && n.kind === 'crit')).toBe(true);
+    expect(shakes[1]!).toBeGreaterThan(shakes[0]!); // kritik sarsıntı daha güçlü
+
+    bus.emit('combat:attack', { attacker: 1, target: HERO_UID, windupMs: 400 });
+    expect(v.anim.clip).toBe('Attack1');
+    bus.emit('combat:hit', { attacker: 1, target: HERO_UID, amount: 3, crit: false, hp: 900 });
+    expect(view.numbers.pool.items.some((n) => n.active && n.kind === 'hero')).toBe(true);
+
+    bus.emit('combat:death', { uid: 1, side: 'enemy' });
+    expect(v.state).toBe('dying');
+    expect(v.anim.clip).toBe('Death');
+    expect(view.byUid.has(1)).toBe(false);
+    expect(view.heroTargetUid).toBe(-1);
+    step(view, COMBAT_VIEW.corpseFadeStart + 0.1);
+    expect(v.state).toBe('fade');
+    expect(v.mats.every((m) => m.transparent && m.opacity < 1)).toBe(true);
+    step(view, COMBAT_VIEW.fadeDuration + 0.1);
+    expect(v.state).toBe('free');
+    expect(v.object.parent).toBeNull();
+    expect(v.mats.every((m) => !m.transparent && m.opacity === 1)).toBe(true);
+
+    // Aynı tür → aynı görünüm yeniden kullanılır; ölüm kilidi açılır.
+    bus.emit('combat:spawn', { uid: 2, enemyId: 'skeleton_warrior', slot: 3, maxHp: 10, boss: true });
+    expect(view.pool.length).toBe(1);
+    expect(view.byUid.get(2)).toBe(v);
+    expect(v.anim.isLocked).toBe(false);
+    expect(v.object.scale.x).toBeCloseTo(COMBAT_VIEW.bossScale);
+    // Başka tür → yeni görünüm.
+    bus.emit('combat:spawn', { uid: 3, enemyId: 'dire_wolf', slot: 1, maxHp: 10, boss: false });
+    expect(view.pool.length).toBe(2);
+    view.dispose();
+  });
+
+  it('despawn → solup kaybolur; kahraman ölümü → stage:start ile yeniden doğar', () => {
+    const { bus, view } = setup();
+    bus.emit('combat:spawn', { uid: 5, enemyId: 'dire_wolf', slot: 2, maxHp: 10, boss: false });
+    step(view, 0.5);
+    bus.emit('combat:death', { uid: HERO_UID, side: 'hero' });
+    expect(view.heroDead).toBe(true);
+    expect(view.heroAnim.clip).toBe('Death');
+    bus.emit('stage:fail', { stage: 1, reason: 'hero-death', nextStage: 1 });
+    bus.emit('combat:despawn', { uid: 5 });
+    const v = view.pool[0]!;
+    expect(v.state).toBe('fade');
+    expect(view.byUid.size).toBe(0);
+    step(view, COMBAT_VIEW.fadeDuration + 0.1);
+    expect(v.state).toBe('free');
+    expect(view.inUse).toBe(0);
+    bus.emit('stage:start', { stage: 1, boss: false, farming: false });
+    expect(view.heroDead).toBe(false);
+    expect(view.heroAnim.isLocked).toBe(false);
+    expect(view.heroAnim.clip).toBe('Idle');
+    view.dispose();
+  });
+
+  it('kahraman hedefe döner', () => {
+    const { bus, view } = setup();
+    bus.emit('combat:spawn', { uid: 1, enemyId: 'grave_soldier', slot: 5, maxHp: 10, boss: false });
+    bus.emit('combat:attack', { attacker: HERO_UID, target: 1, windupMs: 350 });
+    step(view, 1.5);
+    const h = view.hero.position;
+    const e = view.byUid.get(1)!.object.position;
+    const want = Math.atan2(e.x - h.x, e.z - h.z);
+    expect(Math.abs(Math.atan2(Math.sin(want - view.hero.rotation.y), Math.cos(want - view.hero.rotation.y)))).toBeLessThan(0.02);
+    view.dispose();
+  });
+
+  it('dispose dinleyicileri kaldırır', () => {
+    const { bus, view } = setup();
+    view.dispose();
+    bus.emit('combat:spawn', { uid: 1, enemyId: 'grave_soldier', slot: 0, maxHp: 10, boss: false });
+    expect(view.pool.length).toBe(0);
+  });
+});
+
+describe('CombatView + Combat (sim bağlantısı)', () => {
+  it('uzun savaşta havuz sınırlı, sızıntı yok, uid eşlemesi sim ile tutarlı', () => {
+    const { bus, view } = setup();
+    let deaths = 0;
+    let fails = 0;
+    bus.on('combat:death', (p) => p.side === 'hero' && deaths++);
+    bus.on('stage:fail', () => fails++);
+    // Aşama 8'den başla: duvar + boss (10) → ölüm/başarısızlık/despawn akışları da çalışır.
+    const combat = new Combat({ seed: 3, startStage: 8, emit: (k, p) => bus.emit(k, p as GameEvents[typeof k]) });
+    const ticks = 6000; // 10 dk
+    let maxInUse = 0;
+    for (let i = 0; i < ticks; i++) {
+      combat.step();
+      view.update(combat.stepMs / 1000);
+      maxInUse = Math.max(maxInUse, view.inUse);
+      // Her tick: görünüm uid'leri = sim'deki canlı düşmanlar.
+      let alive = 0;
+      for (let k = 0; k < combat.enemyCount; k++) {
+        const e = combat.enemies[k]!;
+        if (!e.alive) continue;
+        alive++;
+        const v = view.byUid.get(e.uid);
+        expect(v, `uid ${e.uid}`).toBeTruthy();
+        expect(v!.id).toBe(e.enemyId);
+        expect(['spawn', 'alive']).toContain(v!.state);
+      }
+      expect(view.byUid.size).toBe(alive);
+    }
+    expect(deaths + fails).toBeGreaterThan(0);
+    expect(combat.counters.kills).toBeGreaterThan(20);
+    // Havuz: aynı anda en çok (canlı + solan) — tür başına 2 dalga kapasitesini aşmaz.
+    expect(maxInUse).toBeLessThanOrEqual(WAVE_RULES.maxEnemies * 2);
+    const perType = new Map<string, Set<number>>();
+    for (const v of view.pool) {
+      if (!perType.has(v.id)) perType.set(v.id, new Set());
+      perType.get(v.id)!.add(v.seed);
+    }
+    for (const [id, seeds] of perType) {
+      expect(seeds.size, id).toBeLessThanOrEqual(COMBAT_VIEW.seedsPerType);
+      expect(view.pool.filter((v) => v.id === id).length, id).toBeLessThanOrEqual(WAVE_RULES.maxEnemies * 2);
+    }
+    // Sahnedeki düşman nesneleri = kullanımdaki görünümler.
+    const inRoot = view.root.children.filter((o) => o.name.startsWith('enemy_')).length;
+    expect(inRoot).toBe(view.inUse);
+    // Savaş bitince (bekleme) tüm solmalar tamamlanır.
+    step(view, 3);
+    expect(view.inUse).toBe(view.byUid.size);
+    expect(view.numbers.pool.active).toBeLessThanOrEqual(view.numbers.pool.capacity);
+    view.dispose();
+  });
+});

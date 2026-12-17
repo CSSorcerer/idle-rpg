@@ -173,6 +173,7 @@ export const QUADRUPED_CLIPS: readonly QClip[] = [
     name: 'Attack1',
     duration: 0.9,
     loop: false,
+    impact: 0.52,
     keys: [
       { t: 0, bones: STANCE, rigPos: STANCE_RIG },
       {

@@ -55,4 +55,6 @@ Durum değerleri: `test` · `geçici-kalite` · `nihai`.
 | `procgen/textures/noise` | Periyodik (dikişsiz) değer gürültüsü, fBm, Voronoi — saf TS, seed'li | `test` |
 | `procgen/textures/groundTexture` | Taş döşeme zemin: Voronoi taşlar + derz + yosun; renk (sRGB) + normal haritası, ≤512², dikişsiz, önbellekli `DataTexture` | `geçici-kalite` (onay bekliyor) |
 | `procgen/env/props` | Gürültüyle ezilmiş kaya + kırık sekizgen sütun; halka üzerinde deterministik dağıtım, tür başına tek `InstancedMesh` | `geçici-kalite` (onay bekliyor) |
+| `procgen/textures/glyphAtlas` + `vfx/DamageNumbers` | Hasar sayıları: çizgi tanımlı karakterler (0–9 . K M B T) → uzaklık alanıyla dolgu + dış hat kanalları, 128×192 tek `DataTexture` atlası; tek `InstancedBufferGeometry` (karakter başına quad, billboard shader, tek draw call, DOM yok), havuz 24 sayı. Normal beyaz, kritik büyük sarı, kahramana gelen kırmızı; pop + yükselme + solma | `geçici-kalite` (onay bekliyor) |
+| `world/CombatView` (sunum efektleri) | Düşman yerden yükselme (0.45 sn), ölüm sonrası / despawn solup zemine batma (görünüme özel klon malzeme, 0.5 sn), boss ölçeği ×1.35, kahraman hedefe dönme | `geçici-kalite` (onay bekliyor) |
 | `procgen/env/envMap` | PMREM ortam haritası: gradyan gökyüzü küresi + 3 parlak panel → `scene.environment` (metal yansıması) | `geçici-kalite` (onay bekliyor) |

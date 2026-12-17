@@ -1,0 +1,334 @@
+/**
+ * Savaş sunumu (Görev 5, TD-02): sim olaylarını (bus) dinleyip kahraman + düşman görünümlerini oynatır.
+ * Sim'e yazmaz. Düşman görünümleri tür başına havuzlanır (seed sayısı `COMBAT_VIEW.seedsPerType` ile sınırlı),
+ * yuva → arena konumu `ArenaDef.layout.enemies`. Akış:
+ *  spawn → yerden yükselme · attack → Attack1 (vuruş karesi windupMs'e hizalı) · hit → Hit + sayı + sarsıntı ·
+ *  death → Death, sonra solup havuza dönüş · despawn → solup kaybolma · stage:start → kahraman yeniden doğar.
+ * update() tahsissiz.
+ */
+import { Group, Material, Mesh, type Object3D } from 'three';
+import type { ArenaDef } from '../data/arenas';
+import { HERO_KNIGHT } from '../data/characters';
+import { ENEMIES, type EnemyId } from '../data/enemies';
+import { COMBAT_VIEW } from '../data/presentation';
+import type { EventBus } from '../core/EventBus';
+import type { GameEvents } from '../core/events';
+import { HERO_UID } from '../sim/events';
+import { createCharacter } from '../procgen/characters';
+import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
+import { AnimationController } from '../entities/AnimationController';
+import { DamageNumbers } from '../vfx/DamageNumbers';
+
+export type ViewState = 'free' | 'spawn' | 'alive' | 'dying' | 'fade';
+
+export interface EnemyView {
+  readonly id: EnemyId;
+  readonly seed: number;
+  readonly object: Object3D;
+  readonly anim: AnimationController;
+  /** Görünüme özel (klonlanmış) malzemeler — solma için. */
+  readonly mats: Material[];
+  readonly numberHeight: number;
+  uid: number;
+  slot: number;
+  state: ViewState;
+  /** Durumdaki süre (sn). */
+  t: number;
+  scale: number;
+}
+
+export interface CombatViewOptions {
+  /** `?anim=<Klip>&at=<sn>`: tüm karakterleri o karede dondurur, olaylar animasyon oynatmaz. */
+  freeze?: { clip: string; at: number } | null;
+}
+
+const TWO_PI = Math.PI * 2;
+
+export class CombatView {
+  readonly root = new Group();
+  readonly hero: Object3D;
+  readonly heroAnim: AnimationController;
+  readonly numbers = new DamageNumbers();
+  /** Oluşturulmuş tüm düşman görünümleri (havuz). */
+  readonly pool: EnemyView[] = [];
+  /** Canlı sim birimi uid → görünüm (ölünce/despawn olunca silinir). */
+  readonly byUid = new Map<number, EnemyView>();
+  heroDead = false;
+  heroTargetUid = -1;
+
+  private readonly seedCounter = new Map<EnemyId, number>();
+  private readonly offs: (() => void)[] = [];
+  private readonly heroNumberHeight: number;
+
+  constructor(
+    private readonly def: ArenaDef,
+    private readonly bus: EventBus<GameEvents>,
+    private readonly opts: CombatViewOptions = {},
+  ) {
+    this.root.name = 'combatView';
+    this.hero = createHumanoid(HERO_KNIGHT);
+    this.hero.name = 'hero';
+    this.hero.position.set(def.layout.hero[0], 0, def.layout.hero[1]);
+    this.hero.rotation.y = Math.PI; // -Z'ye (düşman tarafına) bak
+    this.heroAnim = new AnimationController(this.hero);
+    this.heroNumberHeight = COMBAT_VIEW.numberHeight.humanoid;
+    this.root.add(this.hero, this.numbers.mesh);
+    if (opts.freeze) this.freezePose(this.heroAnim);
+
+    const on = <K extends keyof GameEvents>(k: K, fn: (p: GameEvents[K]) => void) => this.offs.push(bus.on(k, fn));
+    on('combat:spawn', (p) => this.onSpawn(p.uid, p.enemyId, p.slot, p.boss));
+    on('combat:attack', (p) => this.onAttack(p.attacker, p.target, p.windupMs));
+    on('combat:hit', (p) => this.onHit(p.attacker, p.target, p.amount, p.crit));
+    on('combat:death', (p) => this.onDeath(p.uid));
+    on('combat:despawn', (p) => this.onDespawn(p.uid));
+    on('stage:start', () => this.onStageStart());
+  }
+
+  /** Kullanımdaki (serbest olmayan) görünüm sayısı. */
+  get inUse(): number {
+    let n = 0;
+    for (const v of this.pool) if (v.state !== 'free') n++;
+    return n;
+  }
+
+  get frozen(): boolean {
+    return !!this.opts.freeze;
+  }
+
+  // ── olaylar ──────────────────────────────────────────────────────────
+
+  private onSpawn(uid: number, id: EnemyId, slot: number, boss: boolean): void {
+    const v = this.acquire(id);
+    v.uid = uid;
+    v.slot = slot;
+    v.state = 'spawn';
+    v.t = 0;
+    v.scale = boss ? COMBAT_VIEW.bossScale : 1;
+    const slots = this.def.layout.enemies;
+    const [x, z] = slots[slot % slots.length]!;
+    const o = v.object;
+    o.position.set(x, -COMBAT_VIEW.spawnDepth, z);
+    o.scale.setScalar(v.scale);
+    o.rotation.set(0, Math.atan2(this.hero.position.x - x, this.hero.position.z - z), 0);
+    o.visible = true;
+    setOpacity(v.mats, 1);
+    v.anim.revive(0);
+    if (this.frozen) {
+      o.position.y = 0;
+      v.state = 'alive';
+      this.freezePose(v.anim);
+    }
+    this.root.add(o);
+    this.byUid.set(uid, v);
+  }
+
+  private onAttack(attacker: number, target: number, windupMs: number): void {
+    if (this.frozen) return;
+    if (attacker === HERO_UID) {
+      this.heroTargetUid = target;
+      this.heroAnim.playSynced('Attack1', windupMs / 1000);
+      return;
+    }
+    this.byUid.get(attacker)?.anim.playSynced('Attack1', windupMs / 1000);
+  }
+
+  private onHit(attacker: number, target: number, amount: number, crit: boolean): void {
+    const S = COMBAT_VIEW.shake;
+    if (target === HERO_UID) {
+      const h = this.hero.position;
+      this.numbers.spawn(h.x, this.heroNumberHeight, h.z, amount, 'hero');
+      if (!this.frozen && this.heroAnim.clip !== 'Attack1') this.heroAnim.play('Hit');
+      this.shake(crit ? S.heroCrit : S.heroHit);
+      return;
+    }
+    const v = this.byUid.get(target);
+    if (v) {
+      const p = v.object.position;
+      this.numbers.spawn(p.x, v.numberHeight * v.scale, p.z, amount, crit ? 'crit' : 'normal');
+      if (!this.frozen && v.anim.clip !== 'Attack1') v.anim.play('Hit');
+    }
+    if (attacker === HERO_UID) this.shake(crit ? S.crit : S.hit);
+  }
+
+  private onDeath(uid: number): void {
+    if (uid === HERO_UID) {
+      this.heroDead = true;
+      if (!this.frozen) this.heroAnim.play('Death');
+      this.shake(COMBAT_VIEW.shake.heroDeath);
+      return;
+    }
+    const v = this.byUid.get(uid);
+    if (!v) return;
+    this.byUid.delete(uid);
+    if (this.heroTargetUid === uid) this.heroTargetUid = -1;
+    v.state = 'dying';
+    v.t = 0;
+    v.object.position.y = 0;
+    if (!this.frozen) v.anim.play('Death');
+    this.shake(COMBAT_VIEW.shake.kill);
+  }
+
+  private onDespawn(uid: number): void {
+    const v = this.byUid.get(uid);
+    if (!v) return;
+    this.byUid.delete(uid);
+    if (this.heroTargetUid === uid) this.heroTargetUid = -1;
+    v.state = 'fade';
+    v.t = 0;
+  }
+
+  private onStageStart(): void {
+    if (!this.heroDead) return;
+    this.heroDead = false;
+    this.heroAnim.revive(COMBAT_VIEW.reviveFade);
+    if (this.frozen) this.freezePose(this.heroAnim);
+  }
+
+  // ── kare güncellemesi ────────────────────────────────────────────────
+
+  update(dt: number): void {
+    const C = COMBAT_VIEW;
+    for (const v of this.pool) {
+      if (v.state === 'free') continue;
+      v.t += dt;
+      const o = v.object;
+      switch (v.state) {
+        case 'spawn': {
+          const u = Math.min(1, v.t / C.spawnDuration);
+          const e = 1 - (1 - u) * (1 - u) * (1 - u);
+          o.position.y = u >= 1 ? 0 : -C.spawnDepth * (1 - e);
+          if (u >= 1) {
+            v.state = 'alive';
+            v.t = 0;
+          }
+          break;
+        }
+        case 'dying':
+          if (v.t >= C.corpseFadeStart) {
+            v.state = 'fade';
+            v.t = 0;
+          }
+          break;
+        case 'fade': {
+          const u = Math.min(1, v.t / C.fadeDuration);
+          setOpacity(v.mats, 1 - u);
+          o.position.y = -C.fadeSink * u;
+          if (u >= 1) this.release(v);
+          break;
+        }
+        default:
+          break;
+      }
+      if (!this.frozen && (v.state as ViewState) !== 'free') v.anim.update(dt);
+    }
+    this.faceTarget(dt);
+    if (!this.frozen) this.heroAnim.update(dt);
+    this.numbers.update(dt);
+  }
+
+  dispose(): void {
+    for (const off of this.offs) off();
+    this.offs.length = 0;
+    for (const v of this.pool) {
+      v.anim.dispose();
+      for (const m of v.mats) m.dispose();
+    }
+    this.heroAnim.dispose();
+    this.numbers.dispose();
+    this.root.removeFromParent();
+  }
+
+  // ── iç ───────────────────────────────────────────────────────────────
+
+  private acquire(id: EnemyId): EnemyView {
+    for (const v of this.pool) if (v.state === 'free' && v.id === id) return v;
+    const n = this.seedCounter.get(id) ?? 0;
+    this.seedCounter.set(id, n + 1);
+    const seed = (n % COMBAT_VIEW.seedsPerType) + 1;
+    const c = ENEMIES[id];
+    const inst = createCharacter(c, seed);
+    const object = inst.object;
+    object.name = `enemy_${id}_${this.pool.length}`;
+    const v: EnemyView = {
+      id,
+      seed,
+      object,
+      anim: new AnimationController(object, inst.clips),
+      mats: ownMaterials(object),
+      numberHeight: COMBAT_VIEW.numberHeight[c.kind],
+      uid: -1,
+      slot: 0,
+      state: 'free',
+      t: 0,
+      scale: 1,
+    };
+    this.pool.push(v);
+    return v;
+  }
+
+  private release(v: EnemyView): void {
+    v.state = 'free';
+    v.uid = -1;
+    v.object.visible = false;
+    setOpacity(v.mats, 1);
+    this.root.remove(v.object);
+  }
+
+  /** Kahraman hedefine (yoksa öndeki canlı düşmana) üstel yumuşatmayla döner. */
+  private faceTarget(dt: number): void {
+    if (this.heroDead) return;
+    let t = this.byUid.get(this.heroTargetUid);
+    if (!t) {
+      for (const v of this.pool) {
+        if ((v.state === 'alive' || v.state === 'spawn') && this.byUid.get(v.uid) === v && (!t || v.slot < t.slot)) t = v;
+      }
+    }
+    if (!t) return;
+    const h = this.hero;
+    const want = Math.atan2(t.object.position.x - h.position.x, t.object.position.z - h.position.z);
+    let d = (want - h.rotation.y) % TWO_PI;
+    if (d > Math.PI) d -= TWO_PI;
+    else if (d < -Math.PI) d += TWO_PI;
+    const k = this.frozen ? 1 : 1 - Math.exp(-COMBAT_VIEW.heroTurnRate * dt);
+    h.rotation.y += d * k;
+  }
+
+  private freezePose(a: AnimationController): void {
+    const f = this.opts.freeze!;
+    if (a.has(f.clip)) a.pose(f.clip, f.at);
+  }
+
+  private shake(strength: number): void {
+    if (strength > 0) this.bus.emit('camera:shake', { strength });
+  }
+}
+
+/** Görünümün malzemelerini klonlar (paylaşılan önbellek malzemeleri solmadan etkilenmesin). */
+function ownMaterials(root: Object3D): Material[] {
+  const out: Material[] = [];
+  root.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    if (Array.isArray(m.material)) {
+      m.material = m.material.map((x) => x.clone());
+      out.push(...m.material);
+    } else {
+      m.material = m.material.clone();
+      out.push(m.material);
+    }
+  });
+  return out;
+}
+
+/** Opaklık: 1'de opak geçişe döner (şeffaf sıralama maliyeti yalnızca solarken). */
+function setOpacity(mats: readonly Material[], a: number): void {
+  const transparent = a < 1;
+  for (const m of mats) {
+    if (m.transparent !== transparent) {
+      m.transparent = transparent;
+      m.depthWrite = !transparent;
+      m.needsUpdate = true;
+    }
+    m.opacity = a;
+  }
+}

@@ -22,6 +22,7 @@ export class AnimationController {
   private readonly actions = new Map<string, AnimationAction>();
   private readonly holds = new Set<string>();
   private readonly loops = new Set<string>();
+  private readonly impacts = new Map<string, number>();
   private current: AnimationAction | null = null;
   private currentName = '';
   private baseName: string;
@@ -41,6 +42,7 @@ export class AnimationController {
         a.clampWhenFinished = true;
         if (def?.hold) this.holds.add(name);
       }
+      if (def?.impact !== undefined) this.impacts.set(name, def.impact);
       this.actions.set(name, a);
     }
     if (!this.actions.has(base)) throw new Error(`Taban klip yok: ${base}`);
@@ -76,15 +78,16 @@ export class AnimationController {
    * Klibi crossfade ile başlatır. Tek seferlik klipler her çağrıda baştan oynar.
    * Ölüm (hold) sonrası kilitlidir; `revive()` ile açılır. Kabul edilmezse false.
    */
-  play(name: string, fade = DEFAULT_FADE): boolean {
+  play(name: string, fade = DEFAULT_FADE, timeScale = 1, startAt = 0): boolean {
     if (this.locked) return false;
     const next = this.actions.get(name);
     if (!next) throw new Error(`Bilinmeyen klip: ${name}`);
     const prev = this.current;
     if (prev === next && this.loops.has(name)) return true;
     next.reset();
+    next.time = startAt;
     next.enabled = true;
-    next.setEffectiveTimeScale(1);
+    next.setEffectiveTimeScale(timeScale);
     next.setEffectiveWeight(1);
     next.play();
     if (prev && prev !== next && fade > 0) next.crossFadeFrom(prev, fade, false);
@@ -93,6 +96,24 @@ export class AnimationController {
     this.currentName = name;
     if (this.holds.has(name)) this.locked = true;
     return true;
+  }
+
+  /** Klibin vuruş anı (sn); tanımsızsa süresinin yarısı. */
+  impactTime(name: string): number {
+    const i = this.impacts.get(name);
+    if (i !== undefined) return i;
+    const a = this.actions.get(name);
+    return a ? a.getClip().duration * 0.5 : 0;
+  }
+
+  /**
+   * Tek seferlik klibi, vuruş anı `leadSec` saniye sonra gelecek şekilde başlatır (sim windup senkronu):
+   * süre vuruş anından kısaysa klip ortadan başlar, uzunsa yavaşlatılır.
+   */
+  playSynced(name: string, leadSec: number, fade = DEFAULT_FADE): boolean {
+    const impact = this.impactTime(name);
+    if (leadSec >= impact) return this.play(name, fade, impact / Math.max(leadSec, 1e-3), 0);
+    return this.play(name, fade, 1, impact - leadSec);
   }
 
   /** Ölüm kilidini kaldırır ve taban klibe döner. */

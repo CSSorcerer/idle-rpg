@@ -4,6 +4,7 @@ import { ENEMY_SKELETON_WARRIOR } from '../../src/data/characters';
 import { ENEMY_DIRE_WOLF, QUADRUPED_DEFS } from '../../src/data/creatures';
 import { ENEMIES } from '../../src/data/enemies';
 import { ARENA_GRAVEYARD } from '../../src/data/arenas';
+import { WAVE_RULES } from '../../src/data/combat';
 import { buildHumanoid, resolveLoadout } from '../../src/procgen/humanoid/HumanoidGenerator';
 import { buildQuadrupedTemplate, createQuadruped, getQuadrupedTemplate } from '../../src/procgen/quadruped/QuadrupedGenerator';
 import { QUAD_BONE_NAMES } from '../../src/procgen/quadruped/skeleton';
@@ -175,8 +176,8 @@ describe('Düşman kaydı + demo kadrosu', () => {
     }
   });
 
-  it('demoRoster layout ile uyumlu ve id\'ler kayıtlı', () => {
-    expect(ARENA_GRAVEYARD.demoRoster.length).toBe(ARENA_GRAVEYARD.layout.enemies.length);
-    for (const id of ARENA_GRAVEYARD.demoRoster) expect(ENEMIES[id]).toBeTruthy();
+  it('arena düşman yuvaları dalga kapasitesini karşılar', () => {
+    expect(ARENA_GRAVEYARD.layout.enemies.length).toBeGreaterThanOrEqual(WAVE_RULES.maxEnemies);
+    for (const id of Object.keys(ENEMIES)) expect(ENEMIES[id as keyof typeof ENEMIES]).toBeTruthy();
   });
 });

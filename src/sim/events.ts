@@ -1,5 +1,7 @@
 /** Sim'in yaydığı olaylar (Görev 4). `core/events.ts` GameEvents bunları içerir; render Görev 5'te dinler. */
 import type { EnemyId } from '../data/enemies';
+import type { SlotId } from '../data/items';
+import type { Item } from './items';
 
 export type Side = 'hero' | 'enemy';
 export type FailReason = 'hero-death' | 'boss-timeout';
@@ -28,4 +30,19 @@ export interface CombatEvents {
   'stage:fail': { stage: number; reason: FailReason; nextStage: number };
 }
 
-export type SimEmit = <K extends keyof CombatEvents>(type: K, payload: CombatEvents[K]) => void;
+/** Düşen eşyanın akıbeti: kuşanıldı (otomatik kuşanma), çantaya kondu, çanta dolu → otomatik satıldı. */
+export type DropOutcome = 'equipped' | 'stored' | 'sold';
+
+/** Ganimet/envanter olayları (Görev 6). */
+export interface LootEvents {
+  /** Eşya düştü. source = düşmanın uid'i; aşama temizliği ödülünde 0 (HERO_UID). */
+  'loot:drop': { source: number; item: Item; outcome: DropOutcome };
+  /** Çanta/altın/taş değişti. */
+  'inventory:changed': { count: number; capacity: number; gold: number; stones: number };
+  /** Ekipman değişti (item null = çıkarıldı). cp = yeni kahraman CP'si. */
+  'hero:equip': { slot: SlotId; item: Item | null; cp: number; maxHp: number };
+}
+
+export interface SimEvents extends CombatEvents, LootEvents {}
+
+export type SimEmit = <K extends keyof SimEvents>(type: K, payload: SimEvents[K]) => void;

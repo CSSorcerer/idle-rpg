@@ -16,3 +16,9 @@ export function roundAmount(x: number, min = 1): number {
 export function clamp(x: number, lo: number, hi: number): number {
   return x < lo ? lo : x > hi ? hi : x;
 }
+
+/** Yüzde statlar için sabit ondalık yuvarlama (kayan nokta gürültüsünü kırpar). */
+export function roundTo(x: number, decimals: number): number {
+  const m = Math.pow(10, decimals);
+  return Math.round(x * m) / m;
+}

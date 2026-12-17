@@ -3,3 +3,4 @@ dist/
 art-src/
 .DS_Store
 *.log
+smoke-*.png

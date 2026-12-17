@@ -6,17 +6,17 @@ import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, STAGE_SCALING, WAVE_RULES, type Com
 import { ENEMIES } from '../../src/data/enemies';
 import { Combat, composeWave, isBossStage } from '../../src/sim/Combat';
 import { baseDamage, defenseFactor, expectedDps, rollDamage } from '../../src/sim/damage';
-import type { CombatEvents } from '../../src/sim/events';
+import type { SimEvents } from '../../src/sim/events';
 import { attackIntervalMs, enemyStats, heroStats } from '../../src/sim/stats';
 
 const S = (o: Partial<CombatStats> = {}): CombatStats => ({
   hp: 100, atk: 100, def: 0, atkSpeed: 1, critRate: 0, critDmg: 2, ...o,
 });
 
-type Ev = { [K in keyof CombatEvents]: { type: K; p: CombatEvents[K] } }[keyof CombatEvents];
+type Ev = { [K in keyof SimEvents]: { type: K; p: SimEvents[K] } }[keyof SimEvents];
 function recorder() {
   const log: Ev[] = [];
-  const emit = <K extends keyof CombatEvents>(type: K, p: CombatEvents[K]) => log.push({ type, p } as Ev);
+  const emit = <K extends keyof SimEvents>(type: K, p: SimEvents[K]) => log.push({ type, p } as Ev);
   return { log, emit };
 }
 

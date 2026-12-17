@@ -11,6 +11,8 @@ import { HERO_KNIGHT } from '../../src/data/characters';
 import { Combat } from '../../src/sim/Combat';
 import { HERO_UID } from '../../src/sim/events';
 import { CombatView } from '../../src/world/CombatView';
+import { ZONES } from '../../src/data/zones';
+import { Color, type MeshStandardMaterial } from 'three';
 
 function setup() {
   const bus = new EventBus<GameEvents>();
@@ -92,7 +94,25 @@ describe('CombatView olay → görünüm', () => {
     expect(view.pool.length).toBe(1);
     expect(view.byUid.get(2)).toBe(v);
     expect(v.anim.isLocked).toBe(false);
-    expect(v.object.scale.x).toBeCloseTo(COMBAT_VIEW.bossScale);
+    expect(v.object.scale.x).toBeCloseTo(ZONES[0]!.boss.view.scale);
+    // Boss renk çarpanı uygulanır; normal spawn'da özgün renge döner (Görev 11).
+    const colored = v.mats.map((m, i) => [m as MeshStandardMaterial, v.baseColors[i]] as const).filter(([, b]) => b);
+    expect(colored.length).toBeGreaterThan(0);
+    const tint = new Color(ZONES[0]!.boss.view.tint);
+    for (const [m, b] of colored) expect(m.color.r).toBeCloseTo(b!.r * tint.r);
+    // Orman bölgesine girince boss ölçeği/rengi o bölgeninki.
+    bus.emit('combat:death', { uid: 2, side: 'enemy' });
+    step(view, COMBAT_VIEW.corpseFadeStart + COMBAT_VIEW.fadeDuration + 0.3);
+    bus.emit('zone:enter', { zone: 'dark_forest', stage: 11, prev: 'ash_village' });
+    bus.emit('combat:spawn', { uid: 4, enemyId: 'skeleton_warrior', slot: 0, maxHp: 10, boss: true });
+    expect(view.byUid.get(4)).toBe(v);
+    expect(v.object.scale.x).toBeCloseTo(ZONES[1]!.boss.view.scale);
+    expect(v.tint).toBe(ZONES[1]!.boss.view.tint);
+    bus.emit('combat:despawn', { uid: 4 });
+    step(view, COMBAT_VIEW.fadeDuration + 0.3);
+    bus.emit('combat:spawn', { uid: 6, enemyId: 'skeleton_warrior', slot: 0, maxHp: 10, boss: false });
+    expect(v.object.scale.x).toBeCloseTo(1);
+    for (const [m, b] of colored) expect(m.color.getHex()).toBe(b!.getHex());
     // Başka tür → yeni görünüm.
     bus.emit('combat:spawn', { uid: 3, enemyId: 'dire_wolf', slot: 1, maxHp: 10, boss: false });
     expect(view.pool.length).toBe(2);

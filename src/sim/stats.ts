@@ -1,6 +1,5 @@
 /** Stat hesapları (saf TS, Three.js yok). */
 import {
-  BOSS_RULES,
   ENEMY_UNITS,
   HERO_BASE,
   HERO_PER_LEVEL,
@@ -11,6 +10,7 @@ import type { EnemyId } from '../data/enemies';
 import { applyGear, sumGear, type Item } from './items';
 import type { SkillBonus } from './skills';
 import { compound, roundAmount } from './num';
+import { zoneForStage } from './zones';
 
 /**
  * Kahraman statları: seviye (1 = taban) + kuşanılmış ekipman (Görev 6) + yetenek pasifleri (Görev 10).
@@ -37,15 +37,22 @@ export function heroStats(level = 1, gear: Iterable<Item | null | undefined> = [
   return s;
 }
 
-/** Düşman statları: taban × aşama büyümesi (× boss çarpanları). HP/ATK/DEF tamsayıya yuvarlanır. */
+/**
+ * Düşman statları: taban × aşama büyümesi × aşamanın bölge çarpanı (× bölge boss çarpanları).
+ * HP/ATK/DEF tamsayıya yuvarlanır.
+ */
 export function enemyStats(id: EnemyId, stage: number, boss = false): CombatStats {
   const b = ENEMY_UNITS[id].stats;
   const n = Math.max(0, stage - 1);
+  const z = zoneForStage(stage);
+  const hpM = z.scale.hp * (boss ? z.boss.hpMult : 1);
+  const atkM = z.scale.atk * (boss ? z.boss.atkMult : 1);
+  const defM = z.scale.def * (boss ? z.boss.defMult : 1);
   return {
     ...b,
-    hp: roundAmount(compound(b.hp, STAGE_SCALING.hp, n) * (boss ? BOSS_RULES.hpMult : 1)),
-    atk: roundAmount(compound(b.atk, STAGE_SCALING.atk, n) * (boss ? BOSS_RULES.atkMult : 1)),
-    def: roundAmount(compound(b.def, STAGE_SCALING.def, n) * (boss ? BOSS_RULES.defMult : 1), 0),
+    hp: roundAmount(compound(b.hp, STAGE_SCALING.hp, n) * hpM),
+    atk: roundAmount(compound(b.atk, STAGE_SCALING.atk, n) * atkM),
+    def: roundAmount(compound(b.def, STAGE_SCALING.def, n) * defM, 0),
   };
 }
 

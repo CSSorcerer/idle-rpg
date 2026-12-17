@@ -65,16 +65,9 @@ export const WAVE_RULES = {
   defPerLevel: 10,
 } as const;
 
+/** Boss kuralları. Boss türü/stat çarpanları bölgeye göre: `data/zones.ts` `ZoneDef.boss` (Görev 11). */
 export const BOSS_RULES = {
   /** Her N. aşama boss aşaması (tek dalga, tek boss). */
   every: 10,
   timeLimitMs: 30000,
-  hpMult: 8,
-  atkMult: 1.6,
-  defMult: 1.3,
 } as const;
-
-/** Bölge düşman listesi (şimdilik tek bölge; Görev 11'de `data/zones`'a taşınır). */
-export const STAGE_ROSTER: readonly EnemyId[] = ['skeleton_warrior', 'grave_soldier', 'dire_wolf'];
-/** Boss aşamasında kullanılan düşman türü (Görev 13'te gerçek boss gelir). */
-export const STAGE_BOSS: EnemyId = 'grave_soldier';

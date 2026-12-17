@@ -32,6 +32,17 @@
 .hud-stage { flex: 1; text-align: center; min-width: 0; }
 .stage-title { font-weight: 700; letter-spacing: 0.03em; text-shadow: 0 1px 3px #000, 0 0 8px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-stage.boss .stage-title { color: #ff6b57; }
+.zone-name { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #c9b98f; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zone-card {
+  position: absolute; top: 17%; left: 50%; transform: translateX(-50%); width: min(320px, calc(100% - 32px));
+  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; pointer-events: none;
+  animation: zone-card 2.6s ease-in-out forwards;
+}
+.zone-card-name { font-size: 28px; font-weight: 700; letter-spacing: 0.08em; color: #efe2bf; text-shadow: 0 2px 6px #000, 0 0 18px rgba(0, 0, 0, 0.9); }
+.zone-card-sub { font-size: 13px; color: #cfc6b0; text-shadow: 0 1px 4px #000; }
+.zone-card-boss { font-size: 12px; color: #ff8a70; text-shadow: 0 1px 4px #000; }
+.zone-card-line { width: 70%; height: 1px; background: linear-gradient(90deg, transparent, #c9a45c, transparent); }
+@keyframes zone-card { 0% { opacity: 0; transform: translateX(-50%) translateY(8px); } 15%, 75% { opacity: 1; transform: translateX(-50%); } 100% { opacity: 0; transform: translateX(-50%) translateY(-6px); } }
 .boss-timer { font-size: 18px; font-weight: 800; color: #ffd1c8; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; }
 .hp-bar {
   position: relative; height: 18px; border-radius: 9px; overflow: hidden;

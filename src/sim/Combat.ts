@@ -10,7 +10,9 @@
  * Kahraman statları = seviye + kuşanılmış ekipman (`refreshHero`).
  */
 import { mulberry32, hashSeed, type Rng } from '../core/rng';
-import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, STAGE_BOSS, STAGE_ROSTER, WAVE_RULES, type CombatStats } from '../data/combat';
+import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, WAVE_RULES, type CombatStats } from '../data/combat';
+import type { ZoneDef, ZoneId } from '../data/zones';
+import { zoneForStage } from './zones';
 import type { EnemyId } from '../data/enemies';
 import { rollDamage, type DamageRoll } from './damage';
 import { HERO_UID, type FailReason, type SimEmit, type Side } from './events';
@@ -124,6 +126,8 @@ export class Combat {
   /** Boss başarısız olunca önceki aşamada kalınır; `challengeBoss()` ile ilerlemeye döner. */
   farming = false;
   bossTimerMs = 0;
+  /** Son `zone:enter` yayılan bölge (null = henüz aşama başlamadı). Bölge aşamadan türetilir (kayıtta yok). */
+  zoneId: ZoneId | null = null;
   ticks = 0;
   timeMs = 0;
   readonly counters: CombatCounters = {
@@ -204,6 +208,11 @@ export class Combat {
 
   get isBossStage(): boolean {
     return isBossStage(this.stage);
+  }
+
+  /** Mevcut aşamanın bölgesi (Görev 11). */
+  get zone(): ZoneDef {
+    return zoneForStage(this.stage);
   }
 
   get aliveEnemies(): number {
@@ -607,6 +616,12 @@ export class Combat {
     this.clearHeroAction();
     this.wave = 0;
     this.emit('hero:heal', { hp: h.hp, maxHp: h.maxHp });
+    const z = zoneForStage(this.stage);
+    if (z.id !== this.zoneId) {
+      const prev = this.zoneId;
+      this.zoneId = z.id;
+      this.emit('zone:enter', { zone: z.id, stage: this.stage, prev });
+    }
     this.emit('stage:start', { stage: this.stage, boss: this.isBossStage, farming: this.farming });
   }
 
@@ -665,14 +680,15 @@ export function isBossStage(stage: number): boolean {
 }
 
 /**
- * Dalga bileşimi: (seed, aşama, dalga) → düşman listesi. Savaş geçmişinden bağımsız
- * (kendi RNG'si) — aynı aşama her zaman aynı dalgaları üretir.
+ * Dalga bileşimi: (seed, aşama, dalga) → düşman listesi, aşamanın bölge roster'ından (boss aşamasında
+ * bölge boss'u). Savaş geçmişinden bağımsız (kendi RNG'si) — aynı aşama her zaman aynı dalgaları üretir.
  */
 export function composeWave(seed: number, stage: number, wave: number): EnemyId[] {
-  if (isBossStage(stage)) return [STAGE_BOSS];
+  const zone = zoneForStage(stage);
+  if (isBossStage(stage)) return [zone.boss.enemy];
   const rng = mulberry32(hashSeed(`wave|${seed >>> 0}|${stage}|${wave}`));
   const count = rng.int(WAVE_RULES.minEnemies, WAVE_RULES.maxEnemies);
   const out: EnemyId[] = [];
-  for (let i = 0; i < count; i++) out.push(rng.pick(STAGE_ROSTER));
+  for (let i = 0; i < count; i++) out.push(rng.pick(zone.roster));
   return out;
 }

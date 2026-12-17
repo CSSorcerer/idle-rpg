@@ -3,6 +3,7 @@ import type { EnemyId } from '../data/enemies';
 import type { SlotId } from '../data/items';
 import type { ActiveSkillId } from '../data/skills';
 import type { Item } from './items';
+import type { ZoneId } from '../data/zones';
 
 export type Side = 'hero' | 'enemy';
 export type FailReason = 'hero-death' | 'boss-timeout';
@@ -11,6 +12,11 @@ export type FailReason = 'hero-death' | 'boss-timeout';
 export const HERO_UID = 0;
 
 export interface CombatEvents {
+  /**
+   * Yeni bölgeye girildi (Görev 11): bölge değişince `stage:start`'tan hemen önce bir kez. İlk aşamada
+   * (yeni oyun / kayıt yükleme) prev = null.
+   */
+  'zone:enter': { zone: ZoneId; stage: number; prev: ZoneId | null };
   /** Aşama başladı (kahraman tam iyileşmiş). */
   'stage:start': { stage: number; boss: boolean; farming: boolean };
   'wave:start': { stage: number; wave: number; count: number; boss: boolean };

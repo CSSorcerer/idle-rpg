@@ -190,6 +190,48 @@ const outDir = process.argv[3] ?? '.';
   await page.waitForTimeout(200);
   offline.closed = !(await page.$('#offline-modal'));
   results.save = { before, after, offline };
+
+  // Bölgeler (Görev 11): ?stage=11 → Karanlık Orman arenası + HUD bölge adı; 10 → 11 geçişi (kararma + kart).
+  const zonePage = await browser.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
+  zonePage.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  zonePage.on('pageerror', (e) => errors.push(String(e)));
+  const base = url.split('?')[0];
+  await zonePage.goto(`${base}?debug&stage=11&seed=4`);
+  await zonePage.waitForFunction(() => window.__game && window.__game.combat.wave > 0, null, { timeout: 15000 });
+  await zonePage.waitForTimeout(400);
+  await zonePage.screenshot({ path: `${outDir}/smoke-zone-card.png` });
+  await zonePage.waitForTimeout(2600);
+  await zonePage.screenshot({ path: `${outDir}/smoke-zone-forest.png` });
+  const forest = await zonePage.evaluate(() => {
+    const g = window.__game;
+    return { arena: g.arena.def.id, zone: g.combat.zoneId, hud: document.querySelector('#hud-zone').textContent, props: g.arena.props.map((m) => m.name).join(','), calls: g.renderer.three.info.render.calls };
+  });
+  forest.layout = await zonePage.evaluate(() => document.documentElement.scrollWidth);
+  // Geçiş: aşama 10 boss'u güçlü kahramanla → 11.
+  await zonePage.goto(`${base}?debug&stage=10&seed=4`);
+  await zonePage.waitForFunction(() => window.__game && window.__game.combat.wave > 0, null, { timeout: 15000 });
+  await zonePage.waitForTimeout(2800);
+  await zonePage.screenshot({ path: `${outDir}/smoke-zone-ash-boss.png` });
+  const ashArena = await zonePage.evaluate(() => {
+    const g = window.__game;
+    g.zoneEvents = [];
+    g.bus.on('zone:enter', (p) => g.zoneEvents.push(p.zone));
+    g.combat.setHeroLevel(300);
+    return { arena: g.arena.def.id, hud: document.querySelector('#hud-zone').textContent };
+  });
+  await zonePage.waitForFunction(() => window.__game.transition.phase === 'out' && window.__game.transition.fade > 0.4, null, { timeout: 40000, polling: 16 });
+  // Kartı ekran görüntüsünden önce oku (SwiftShader'da 2× görüntü saniyeler sürer, kart süresi dolabilir).
+  const fadeCard = await zonePage.evaluate(() => document.querySelector('#zone-card .zone-card-name')?.textContent ?? '');
+  await zonePage.screenshot({ path: `${outDir}/smoke-zone-fade.png` });
+  await zonePage.waitForFunction(() => !window.__game.transition.active, null, { timeout: 5000 });
+  await zonePage.waitForTimeout(150);
+  await zonePage.screenshot({ path: `${outDir}/smoke-zone-transition.png` });
+  const trans = await zonePage.evaluate(() => {
+    const g = window.__game;
+    return { arena: g.arena.def.id, events: g.zoneEvents, hud: document.querySelector('#hud-zone').textContent, fov: g.rig.camera.fov };
+  });
+  trans.card = fadeCard;
+  results.zones = { forest, ashArena, trans };
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
@@ -245,7 +287,18 @@ const outDir = process.argv[3] ?? '.';
     offline.goldNow > after.gold &&
     offline.layout.bad.length === 0 &&
     offline.layout.small === 0 &&
-    offline.closed;
+    offline.closed &&
+    forest.arena === 'dark_forest' &&
+    forest.zone === 'dark_forest' &&
+    forest.hud === 'Karanlık Orman' &&
+    forest.props.includes('trees') &&
+    forest.layout <= 412 &&
+    ashArena.arena === 'graveyard' &&
+    ashArena.hud === 'Kül Köyü' &&
+    trans.arena === 'dark_forest' &&
+    trans.events.join() === 'dark_forest' &&
+    trans.hud === 'Karanlık Orman' &&
+    trans.card === 'Karanlık Orman';
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAIL');
   process.exit(ok ? 0 : 1);
 })();

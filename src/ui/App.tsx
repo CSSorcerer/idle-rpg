@@ -4,7 +4,9 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES } from '../data/ui';
+import { OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { zoneForStage } from '../sim/zones';
+import { ZONE_TRANSITION } from '../data/zones';
 import { ACTIVE_SKILLS, PASSIVE_SKILLS, SKILL_BRANCHES, SKILL_TREE, type ActiveSkillId, type PassiveSkillId, type SkillBranch } from '../data/skills';
 import { QUALITY_LEVELS } from '../render/QualitySettings';
 import type { Item } from '../sim/items';
@@ -34,6 +36,9 @@ function Hud({ s, src, cmd }: Ctx) {
           <span id="hud-gold">{formatNum(s.gold.value)}</span>
         </div>
         <div class={`hud-stage${boss ? ' boss' : ''}`}>
+          <div id="hud-zone" class="zone-name">
+            {s.zone.value}
+          </div>
           <div id="hud-stage" class="stage-title">
             {boss ? `BOSS · Aşama ${s.stage.value}` : `Aşama ${s.stage.value}-${Math.max(1, s.wave.value)}`}
           </div>
@@ -62,6 +67,21 @@ function Hud({ s, src, cmd }: Ctx) {
           Boss'a meydan oku
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/** Bölge geçiş kartı (Görev 11): ekran ortasının üstünde kısa başlık; tıklamayı engellemez. */
+function ZoneCardView({ s }: Ctx) {
+  const c = s.zoneCard.value;
+  if (!c) return null;
+  return (
+    <div key={c.id} id="zone-card" class="zone-card" aria-live="polite" style={{ animationDuration: `${ZONE_TRANSITION.cardMs}ms` }}>
+      <div class="zone-card-line" />
+      <div class="zone-card-name">{c.name}</div>
+      <div class="zone-card-sub">{c.sub}</div>
+      <div class="zone-card-boss">{c.boss}</div>
+      <div class="zone-card-line" />
     </div>
   );
 }
@@ -259,6 +279,12 @@ function SettingsScreen({ s, cmd }: Ctx) {
         <span>Ayarlar</span>
       </div>
       <div class="setting">
+        <span>{ZONE_TEXT.setting}</span>
+        <span id="settings-zone" class="muted">
+          {ZONE_TEXT.current(s.zone.value, s.stage.value)}
+        </span>
+      </div>
+      <div class="setting">
         <span>Grafik kalitesi</span>
         <div class="seg">
           {QUALITY_LEVELS.map((q) => (
@@ -429,7 +455,7 @@ function OfflineModal({ s }: Ctx) {
         <div class="modal-sub">
           {T.away}: <b id="offline-time">{formatDuration(r.elapsedMs)}</b>
         </div>
-        <div class="modal-sub muted">{T.fought(r.farmStage)}</div>
+        <div class="modal-sub muted">{T.fought(r.farmStage, zoneForStage(r.farmStage).name)}</div>
         <div class="reward-rows">
           <div class="reward">
             <span class="coin big" />
@@ -518,6 +544,7 @@ function App(ctx: Ctx) {
   return (
     <div class="app">
       <Hud {...ctx} />
+      <ZoneCardView {...ctx} />
       <Toasts {...ctx} />
       {tab === 'inventory' ? <InventoryScreen {...ctx} /> : null}
       {tab === 'skills' ? <SkillsScreen {...ctx} /> : null}

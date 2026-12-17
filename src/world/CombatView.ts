@@ -7,7 +7,7 @@
  *  skill:cast → Skill1..3 (vuruş karesi windupMs'e hizalı) + yetenek efekti · yetenek vuruşu → renkli sayı + kıvılcım (Görev 10).
  * update() tahsissiz.
  */
-import { Group, Material, Mesh, type Object3D } from 'three';
+import { Color, Group, Material, Mesh, type Object3D } from 'three';
 import type { ArenaDef } from '../data/arenas';
 import { HERO_KNIGHT } from '../data/characters';
 import { ENEMIES, type EnemyId } from '../data/enemies';
@@ -21,6 +21,8 @@ import { AnimationController } from '../entities/AnimationController';
 import { DamageNumbers } from '../vfx/DamageNumbers';
 import { SkillVfx } from '../vfx/SkillVfx';
 import { ACTIVE_SKILLS, type ActiveSkillId } from '../data/skills';
+import { ZONES, type ZoneBossDef } from '../data/zones';
+import { zoneById } from '../sim/zones';
 
 export type ViewState = 'free' | 'spawn' | 'alive' | 'dying' | 'fade';
 
@@ -31,6 +33,10 @@ export interface EnemyView {
   readonly anim: AnimationController;
   /** Görünüme özel (klonlanmış) malzemeler — solma için. */
   readonly mats: Material[];
+  /** Malzemelerin özgün renkleri (boss renk çarpanı bunun üstüne uygulanır; renksiz malzemede null). */
+  readonly baseColors: (Color | null)[];
+  /** Uygulanmış renk çarpanı (0xffffff = yok). */
+  tint: number;
   readonly numberHeight: number;
   uid: number;
   slot: number;
@@ -63,6 +69,8 @@ export class CombatView {
   private readonly seedCounter = new Map<EnemyId, number>();
   private readonly offs: (() => void)[] = [];
   private readonly heroNumberHeight: number;
+  /** Mevcut bölgenin boss görünümü (ölçek + renk çarpanı, Görev 11). `zone:enter` ile güncellenir. */
+  private boss: ZoneBossDef = ZONES[0]!.boss;
 
   constructor(
     private readonly def: ArenaDef,
@@ -87,6 +95,9 @@ export class CombatView {
     on('combat:death', (p) => this.onDeath(p.uid));
     on('combat:despawn', (p) => this.onDespawn(p.uid));
     on('stage:start', () => this.onStageStart());
+    on('zone:enter', (p) => {
+      this.boss = zoneById(p.zone).boss;
+    });
   }
 
   /** Kullanımdaki (serbest olmayan) görünüm sayısı. */
@@ -108,7 +119,8 @@ export class CombatView {
     v.slot = slot;
     v.state = 'spawn';
     v.t = 0;
-    v.scale = boss ? COMBAT_VIEW.bossScale : 1;
+    v.scale = boss ? this.boss.view.scale : 1;
+    setTint(v, boss ? this.boss.view.tint : 0xffffff);
     const slots = this.def.layout.enemies;
     const [x, z] = slots[slot % slots.length]!;
     const o = v.object;
@@ -289,12 +301,15 @@ export class CombatView {
     const inst = createCharacter(c, seed);
     const object = inst.object;
     object.name = `enemy_${id}_${this.pool.length}`;
+    const mats = ownMaterials(object);
     const v: EnemyView = {
       id,
       seed,
       object,
       anim: new AnimationController(object, inst.clips),
-      mats: ownMaterials(object),
+      mats,
+      baseColors: mats.map((m) => ((m as Material & { color?: Color }).color?.clone() ?? null)),
+      tint: 0xffffff,
       numberHeight: COMBAT_VIEW.numberHeight[c.kind],
       uid: -1,
       slot: 0,
@@ -363,6 +378,19 @@ function ownMaterials(root: Object3D): Material[] {
     }
   });
   return out;
+}
+
+const _tint = new Color();
+/** Malzeme rengi = özgün renk × tint (boss varyantı). Aynı tint ise işlem yok. */
+function setTint(v: EnemyView, tint: number): void {
+  if (v.tint === tint) return;
+  v.tint = tint;
+  _tint.set(tint);
+  for (let i = 0; i < v.mats.length; i++) {
+    const base = v.baseColors[i];
+    const c = (v.mats[i] as Material & { color?: Color }).color;
+    if (base && c) c.copy(base).multiply(_tint);
+  }
 }
 
 /** Opaklık: 1'de opak geçişe döner (şeffaf sıralama maliyeti yalnızca solarken). */

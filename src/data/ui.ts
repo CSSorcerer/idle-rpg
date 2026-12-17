@@ -61,7 +61,7 @@ export const UI_RULES = {
 export const OFFLINE_TEXT = {
   title: 'Geri döndün',
   away: 'Yokluğun',
-  fought: (stage: number) => `Savaşılan aşama: ${stage}`,
+  fought: (stage: number, zone?: string) => `Savaşılan aşama: ${stage}${zone ? ` · ${zone}` : ''}`,
   gold: 'Altın',
   items: 'Eşya',
   best: 'En iyi',
@@ -117,4 +117,15 @@ export const SKILL_TEXT = {
     atkSpeed: 'Saldırı hızı',
     lifesteal: 'Can çalma',
   } as Record<SkillStatId, string>,
+} as const;
+
+/** Bölge metinleri (Görev 11): HUD, geçiş kartı, ayarlar, dönüş ekranı. */
+export const ZONE_TEXT = {
+  /** Kart alt satırı: bölgenin aşama aralığı. */
+  range: (first: number, last: number) => `Aşama ${first}–${last}`,
+  /** Son bölgeden sonra (tekrar eden bölge). */
+  beyond: (stage: number) => `Aşama ${stage}+`,
+  boss: (name: string) => `Boss: ${name}`,
+  setting: 'Bölge',
+  current: (zone: string, stage: number) => `${zone} · Aşama ${stage}`,
 } as const;

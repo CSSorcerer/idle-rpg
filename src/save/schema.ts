@@ -13,6 +13,8 @@ import { ECONOMY_RULES, QUESTS, isQuestId, type QuestId } from '../data/economy'
 import { defaultEconomy, emptyProgress, type EconomyState } from '../sim/economy';
 import { SHOP_RULES } from '../data/shop';
 import { defaultShop, type ShopState } from '../sim/shop';
+import { isQualityLevel, type QualityLevel } from '../render/QualitySettings';
+import { FPS_CAPS, type FpsCap } from '../data/platform';
 
 export const SAVE_VERSION = 6;
 
@@ -50,11 +52,35 @@ export interface SaveV3 extends Omit<SaveV2, 'version'> {
 }
 
 /** Oyuncu ayarları (Görev 16): şimdilik ses. */
-export interface SaveSettings {
-  audio: AudioSettings;
+/**
+ * Grafik ayarları (Görev 19, v6 içinde isteğe bağlı alan — sürüm artmadı; yoksa varsayılan).
+ * `quality`: kullanıcı seçimi ('auto' = otomatik); `autoLevel`: otomatik ölçümün sonucu (null = henüz ölçülmedi).
+ */
+export interface GraphicsSettings {
+  quality: QualityLevel | 'auto';
+  autoLevel: QualityLevel | null;
+  fpsCap: FpsCap;
 }
 
-export const defaultSettings = (): SaveSettings => ({ audio: { ...AUDIO_DEFAULTS } });
+export const defaultGraphics = (): GraphicsSettings => ({ quality: 'auto', autoLevel: null, fpsCap: 60 });
+
+export interface SaveSettings {
+  audio: AudioSettings;
+  graphics?: GraphicsSettings;
+}
+
+export const defaultSettings = (): SaveSettings => ({ audio: { ...AUDIO_DEFAULTS }, graphics: defaultGraphics() });
+
+/** Grafik ayarlarını doğrula; eksik/bozuk alan varsayılana düşer (ayar yüzünden kayıt reddedilmez). */
+export function sanitizeGraphics(x: unknown): GraphicsSettings {
+  const d = defaultGraphics();
+  if (!isObj(x)) return d;
+  return {
+    quality: x.quality === 'auto' || isQualityLevel(x.quality) ? x.quality : d.quality,
+    autoLevel: isQualityLevel(x.autoLevel) ? x.autoLevel : null,
+    fpsCap: (FPS_CAPS as readonly unknown[]).includes(x.fpsCap) ? (x.fpsCap as FpsCap) : d.fpsCap,
+  };
+}
 
 /** v4 (Görev 16): ayarlar (ses düzeyleri + sessiz). */
 export interface SaveV4 extends Omit<SaveV3, 'version'> {
@@ -258,7 +284,7 @@ function validSettings(x: unknown): SaveSettings {
     if (v > 1) throw new SaveError(`ses: ${k}`);
     return v;
   };
-  return { audio: { master: lvl('master'), music: lvl('music'), sfx: lvl('sfx'), muted: bool(a, 'muted') } };
+  return { audio: { master: lvl('master'), music: lvl('music'), sfx: lvl('sfx'), muted: bool(a, 'muted') }, graphics: sanitizeGraphics(x.graphics) };
 }
 
 /** Yetenek rank'ları: bilinmeyen kimlik / geçersiz rank / bütçe aşımı → SaveError. */

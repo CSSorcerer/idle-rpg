@@ -29,18 +29,22 @@ import { Economy, trackEconomy } from './sim/economy';
 import { killGold } from './sim/loot';
 import { connectEconomyUi, connectShopUi, type ShopCommands } from './ui/state';
 import { Shop } from './sim/shop';
-import { MockAdProvider, MockPurchaseProvider, type AdProvider, type PurchaseProvider } from './platform/purchases';
+import type { AdProvider, PurchaseProvider } from './platform/purchases';
+import { createProviders } from './platform/providers';
+import { isNative, platformId } from './platform/native';
+import { backAction } from './platform/backButton';
+import { bindNativeLifecycle, type NativeApp } from './platform/lifecycle';
+import { AutoQualityProbe } from './render/autoQuality';
+import { AUTO_QUALITY, type FpsCap } from './data/platform';
+import { sanitizeGraphics, type GraphicsSettings } from './save/schema';
 import type { OfflineEstimate, OfflineReward } from './sim/offline';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
 const params = new URLSearchParams(location.search);
 
-// Geçici: ?q=low|medium|high. Otomatik seçim (TD-10) sonraki görevde.
 const qParam = params.get('q');
-const initialQuality: QualityLevel = isQualityLevel(qParam) ? qParam : 'medium';
-
-const renderer = new Renderer(canvas, initialQuality);
+const qForced = isQualityLevel(qParam) ? qParam : null;
 
 // Savaş: sim (sabit adım) → bus → CombatView (render yalnızca okur, TD-02).
 // Debug: ?seed=<n> sim seed'i, ?stage=<n> başlangıç aşaması, ?anim=<Klip>&at=<sn> kareyi dondurur (ilk dalgada sim durur).
@@ -56,6 +60,13 @@ saves.enabled = !saveOff;
 if (params.has('reset')) await saves.clear();
 const loaded = saveOff ? { save: null, error: null } : await saves.load();
 if (loaded.error) console.warn('Kayıt okunamadı, yeni oyun:', loaded.error);
+
+// Kalite (TD-10, Görev 19): ?q=<seviye> zorlar (debug/smoke); yoksa kullanıcı seçimi (kayıt) → önceki otomatik
+// sonuç → ilk açılışta kısa FPS ölçümü (AutoQualityProbe; kullanıcı seçimi ölçümü iptal eder).
+let graphics: GraphicsSettings = sanitizeGraphics(loaded.save?.settings.graphics);
+const initialQuality: QualityLevel = qForced ?? (graphics.quality !== 'auto' ? graphics.quality : (graphics.autoLevel ?? AUTO_QUALITY.start));
+let probe: AutoQualityProbe | null = !qForced && graphics.quality === 'auto' && graphics.autoLevel === null ? new AutoQualityProbe(initialQuality) : null;
+const renderer = new Renderer(canvas, initialQuality);
 const emit = (type: keyof GameEvents, payload: unknown): void => bus.emit(type, payload as GameEvents[typeof type]);
 const combat = loaded.save
   ? restoreCombat(loaded.save, { emit })
@@ -99,7 +110,8 @@ view.rarity.setEquipped(combat.inventory.equippedList());
 arena.scene.add(view.root);
 rig.follow(view.hero);
 
-const setQuality = (level: QualityLevel): void => {
+const applyQuality = (level: QualityLevel): void => {
+  if (renderer.level === level) return;
   renderer.setQuality(level);
   bus.emit('quality:changed', { level });
 };
@@ -110,7 +122,7 @@ const audio = new AudioDirector(audioBackend);
 let audioSettings: AudioSettings = sanitizeAudio(loaded.save?.settings.audio);
 audio.applySettings(audioSettings);
 audio.connect(bus);
-saves.settings = () => ({ audio: { ...audioSettings } });
+saves.settings = () => ({ audio: { ...audioSettings }, graphics: { ...graphics } });
 let audioSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Ekonomi (Görev 17): elmas + günlük giriş + günlük görevler. Saat dışarıdan (Date.now); kayıtta (v5).
@@ -127,13 +139,46 @@ const goldUnit = (): number => killGold(Math.max(1, combat.stage), false);
 const shop = new Shop(loaded.save?.shop, emit);
 shop.applyTo(combat.inventory);
 saves.shop = () => shop.toJSON();
-const purchases: PurchaseProvider = new MockPurchaseProvider();
-const ads: AdProvider = new MockAdProvider();
+// Sağlayıcı seçim noktası (Görev 19): şimdilik her platformda mock; Görev 20'de yerelde gerçek eklenti.
+const providers = createProviders(platformId());
+const purchases: PurchaseProvider = providers.purchases;
+const ads: AdProvider = providers.ads;
 const saveSoon = (): void => void saves.saveNow(combat).catch(() => {});
 
 // UI (Görev 7, TD-04): bus → sinyaller; komutlar tek arayüzden sim'e.
 const uiState = createUiState(initialQuality, audioSettings);
 connectUi(bus, uiState, combat);
+const syncGraphics = (): void => {
+  uiState.graphics.value = { choice: graphics.quality, autoLevel: graphics.autoLevel, measuring: !!probe && !probe.done, fpsCap: graphics.fpsCap };
+};
+syncGraphics();
+let graphicsSaveTimer: ReturnType<typeof setTimeout> | null = null;
+const saveGraphicsSoon = (): void => {
+  if (graphicsSaveTimer) clearTimeout(graphicsSaveTimer);
+  graphicsSaveTimer = setTimeout(() => void saves.saveNow(combat).catch(() => {}), AUDIO_RULES.saveDebounceMs);
+};
+/** Kare sınırı: ölçüm sürerken kapalı (ölçüm gerçek kapasiteyi görsün). */
+const applyFrameCap = (): void => {
+  if (loop) loop.minFrameMs = graphics.fpsCap === 30 && !(probe && !probe.done) ? 1000 / 30 : 0;
+};
+/** Kullanıcı seçimi (Ayarlar / debug paneli): otomatik ölçümden önceliklidir. */
+const setGraphics = (patch: { choice?: QualityLevel | 'auto'; fpsCap?: FpsCap }): void => {
+  if (patch.fpsCap) graphics = { ...graphics, fpsCap: patch.fpsCap };
+  if (patch.choice) {
+    graphics = { ...graphics, quality: patch.choice };
+    if (patch.choice !== 'auto') {
+      probe?.cancel();
+      applyQuality(patch.choice);
+    } else if (graphics.autoLevel) applyQuality(graphics.autoLevel);
+    else if (!probe || probe.done) {
+      probe = new AutoQualityProbe(renderer.level);
+    }
+  }
+  applyFrameCap();
+  syncGraphics();
+  saveGraphicsSoon();
+};
+const setQuality = (level: QualityLevel): void => setGraphics({ choice: level });
 const setAudio = (patch: Partial<AudioSettings>): void => {
   audioSettings = sanitizeAudio({ ...audioSettings, ...patch });
   uiState.audio.value = audioSettings;
@@ -160,6 +205,7 @@ const commands = createCommands(
       return r;
     },
   },
+  setGraphics,
 );
 const econSource = { econ: economy, now: econNow, goldUnit };
 connectEconomyUi(bus, uiState, econSource);
@@ -209,7 +255,35 @@ const shopCommands: ShopCommands = {
 };
 const shopSource = { shop, testMode: purchases.testMode || ads.testMode, now: econNow };
 connectShopUi(bus, uiState, shopSource);
-mountUi(ui, uiState, combat, commands, econSource, shopCommands, shopSource);
+let nativeApp: NativeApp | null = null;
+mountUi(ui, uiState, combat, commands, econSource, shopCommands, shopSource, {
+  exit: () => {
+    void saves.saveNow(combat).catch(() => {}).finally(() => nativeApp?.exit());
+  },
+});
+
+/** Android geri tuşu (Görev 19): en üstteki katmanı kapat; savaş ekranındaysa çıkış onayı (yalnız yerelde). */
+const onBack = (): void => {
+  const act = backAction({
+    exitConfirm: uiState.exitConfirm.value,
+    shopConfirm: uiState.shopConfirm.value !== null,
+    offline: uiState.offline.value !== null,
+    busy: uiState.shopBusy.value !== null,
+    selected: uiState.selected.value !== null,
+    sheet: uiState.tab.value !== 'battle',
+  });
+  if (act === 'closeExit') uiState.exitConfirm.value = false;
+  else if (act === 'closeShopConfirm') uiState.shopConfirm.value = null;
+  else if (act === 'closeOffline') uiState.offline.value = null;
+  else if (act === 'closeSelected') uiState.selected.value = null;
+  else if (act === 'closeSheet') uiState.tab.value = 'battle';
+  else if (act === 'openExit' && (nativeApp || debugBack)) uiState.exitConfirm.value = true;
+};
+// Tarayıcıda Escape aynı yığını kullanır (çıkış onayı yalnız ?debug'da açılır; Pages'te çıkılacak uygulama yok).
+const debugBack = params.has('debug');
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') onBack();
+});
 
 // Çevrimdışı ödül (TD-06): yüklemede (son kayıttan beri) ve sekme arka planda kalınca (loop:overflow).
 // Sınır: üyelikle 24 sa (Görev 18; yüklemede ayrılış anındaki üyelik durumu). Son tahmin reklamla 2× için saklanır.
@@ -268,6 +342,18 @@ loop = new GameLoop({
     grantOffline(droppedMs);
   },
   onRender: (_alpha, frameMs) => {
+    if (probe && !probe.done) {
+      const d = probe.frame(frameMs);
+      if (d) {
+        applyQuality(d.level);
+        if (d.done) {
+          graphics = { ...graphics, autoLevel: d.level };
+          applyFrameCap();
+          saveGraphicsSoon();
+        }
+        syncGraphics();
+      }
+    }
     const dt = Math.min(frameMs, 100) * 0.001;
     view.update(dt);
     if (transition.active) {
@@ -281,12 +367,26 @@ loop = new GameLoop({
   },
 });
 loop.bindVisibility();
+applyFrameCap();
 loop.start();
+
+// Yerel yaşam döngüsü (Görev 19): pause → döngü askıya + hemen kayıt; resume → geçen süre / çevrimdışı ödül.
+// visibilitychange de aynı askıya alma yolunu çağırır (idempotent), bu yüzden çift sayım olmaz.
+if (isNative()) {
+  nativeApp = await bindNativeLifecycle({
+    pause: () => {
+      loop?.suspend();
+      void saves.saveNow(combat).catch(() => {});
+    },
+    resume: () => loop?.resume(),
+    back: onBack,
+  });
+}
 
 if (!debug) stats.el.style.display = 'none';
 if (debug) {
   (window as unknown as { __game: unknown }).__game = {
-    renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock, shop, shopCommands,
+    renderer, loop, setQuality, setGraphics, get probe() { return probe; }, get graphics() { return graphics; }, back: onBack, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock, shop, shopCommands,
     audio: { director: audio, backend: audioBackend, setAudio, get settings() { return audioSettings; } },
     /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
     grantOffline: (sec: number) => grantOffline(sec * 1000),

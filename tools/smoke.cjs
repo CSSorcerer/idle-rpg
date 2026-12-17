@@ -446,13 +446,112 @@ const outDir = process.argv[3] ?? '.';
     return { beams: r.beamCount, aura: r.auraRarity, auraVisible: r.aura.visible, mythic: r.mythicActive, particles: r.particles.drawCount, calls: window.__game.renderer.three.info.render.calls };
   });
   results.rarity = rarity;
+
+  // Görev 19: ?q olmadan otomatik kalite (ilk açılış ölçümü), güvenli alan taşması, geri tuşu yığını, 30 FPS kilidi,
+  // arka planda render durması.
+  await zonePage.goto(`${base}?debug&nosave`);
+  await zonePage.waitForFunction(() => window.__game && window.__game.probe, null, { timeout: 15000 });
+  const autoStart = await zonePage.evaluate(() => ({ measuring: window.__game.ui.graphics.value.measuring, level: window.__game.renderer.level }));
+  await zonePage.waitForFunction(() => window.__game.probe.done, null, { timeout: 30000, polling: 100 });
+  const auto = await zonePage.evaluate(() => {
+    const g = window.__game;
+    return { start: null, level: g.renderer.level, autoLevel: g.graphics.autoLevel, choice: g.graphics.quality, measured: g.probe.measured, ui: g.ui.graphics.value };
+  });
+  auto.start = autoStart;
+  // Güvenli alan: Capacitor SystemBars `css` modunun enjekte ettiği değişkenler (çentik 32 px, hareket çubuğu 24 px).
+  await zonePage.evaluate(() => {
+    const st = document.documentElement.style;
+    st.setProperty('--safe-area-inset-top', '32px');
+    st.setProperty('--safe-area-inset-bottom', '24px');
+    st.setProperty('--safe-area-inset-left', '0px');
+    st.setProperty('--safe-area-inset-right', '0px');
+  });
+  await zonePage.click('.nav-btn[data-tab="settings"]');
+  await zonePage.waitForTimeout(300);
+  await zonePage.screenshot({ path: `${outDir}/smoke-safearea.png` });
+  const safe = await zonePage.evaluate(() => {
+    const rect = (q) => document.querySelector(q)?.getBoundingClientRect() ?? null;
+    const bad = [];
+    for (const el of document.querySelectorAll('#ui-app *')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0) continue;
+      if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.top < -0.5) bad.push(el.className || el.tagName);
+    }
+    const nav = rect('.nav');
+    const btn = rect('.nav-btn');
+    const sheet = rect('.sheet');
+    const hud = rect('.hud');
+    return {
+      hudTop: hud.top, navBottom: nav.bottom, btnBottom: btn.bottom, btnH: btn.height, sheetBottom: sheet.bottom, navTop: nav.top,
+      bad: bad.slice(0, 5), scrollW: document.documentElement.scrollWidth, choices: document.querySelectorAll('[data-choice]').length,
+    };
+  });
+  // Geri tuşu (debug: __game.back + Escape): sayfa → savaş → çıkış onayı → kapat.
+  const back = [];
+  const backState = () => zonePage.evaluate(() => ({ tab: window.__game.ui.tab.value, exit: !!document.querySelector('#exit-confirm') }));
+  await zonePage.evaluate(() => window.__game.back());
+  await zonePage.waitForTimeout(100);
+  back.push(await backState());
+  await zonePage.keyboard.press('Escape');
+  await zonePage.waitForTimeout(150);
+  back.push(await backState());
+  await zonePage.screenshot({ path: `${outDir}/smoke-exit.png` });
+  await zonePage.evaluate(() => window.__game.back());
+  await zonePage.waitForTimeout(100);
+  back.push(await backState());
+  // 30 FPS kilidi (Ayarlar).
+  await zonePage.click('.nav-btn[data-tab="settings"]');
+  await zonePage.waitForTimeout(150);
+  await zonePage.click('[data-fps="30"]');
+  const cap = await zonePage.evaluate(() => ({ minFrameMs: window.__game.loop.minFrameMs, fpsCap: window.__game.graphics.fpsCap }));
+  // Arka plan: gizlenince rAF/render durur, görünür olunca devam.
+  const bg = await zonePage.evaluate(async () => {
+    const g = window.__game;
+    const frames = () => g.renderer.three.info.render.frame;
+    let hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+    const f0 = frames();
+    await new Promise((r) => setTimeout(r, 600));
+    const stopped = { running: g.loop.isRunning, frames: frames() - f0 };
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    const f1 = frames();
+    await new Promise((r) => setTimeout(r, 600));
+    return { stopped, resumed: { running: g.loop.isRunning, frames: frames() - f1 } };
+  });
+  results.platform = { auto, safe, back, cap, bg };
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
   const au = results.audio;
   const ec = results.economy;
+  const pf = results.platform;
   const ok =
     errors.length === 0 &&
+    pf.auto.start.measuring === true &&
+    pf.auto.choice === 'auto' &&
+    ['low', 'medium', 'high'].includes(pf.auto.autoLevel) &&
+    pf.auto.level === pf.auto.autoLevel &&
+    pf.auto.measured.length >= 1 &&
+    pf.auto.ui.measuring === false &&
+    pf.safe.hudTop >= 32 &&
+    Math.abs(pf.safe.navBottom - 915) < 1 &&
+    pf.safe.btnBottom <= 915 - 24 + 0.5 &&
+    pf.safe.btnH >= 44 &&
+    pf.safe.sheetBottom <= pf.safe.navTop + 0.5 &&
+    pf.safe.bad.length === 0 &&
+    pf.safe.scrollW <= 412 &&
+    pf.safe.choices === 4 &&
+    pf.back[0].tab === 'battle' && !pf.back[0].exit &&
+    pf.back[1].exit === true &&
+    pf.back[2].exit === false &&
+    Math.abs(pf.cap.minFrameMs - 1000 / 30) < 0.01 &&
+    pf.cap.fpsCap === 30 &&
+    pf.bg.stopped.running === false &&
+    pf.bg.stopped.frames === 0 &&
+    pf.bg.resumed.running === true &&
+    pf.bg.resumed.frames > 0 &&
     ec.ec0.rows === 5 &&
     ec.ec0.days === 7 &&
     ec.ec0.claimable === true &&

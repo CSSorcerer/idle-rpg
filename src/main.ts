@@ -21,6 +21,10 @@ import { OFFLINE_RULES } from './data/save';
 import type { RarityId, SlotId } from './data/items';
 import { rollItem } from './sim/loot';
 import { mulberry32 } from './core/rng';
+import { AudioDirector } from './audio/AudioDirector';
+import { WebAudioBackend } from './audio/WebAudioBackend';
+import { sanitizeAudio } from './audio/settings';
+import { AUDIO_RULES, type AudioSettings } from './data/audio';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -94,12 +98,33 @@ const setQuality = (level: QualityLevel): void => {
   bus.emit('quality:changed', { level });
 };
 
+// Ses (Görev 16, TD-17): bus → AudioDirector → WebAudio (prosedürel sesler). Ayarlar kayıtta (v4).
+const audioBackend = new WebAudioBackend(window);
+const audio = new AudioDirector(audioBackend);
+let audioSettings: AudioSettings = sanitizeAudio(loaded.save?.settings.audio);
+audio.applySettings(audioSettings);
+audio.connect(bus);
+saves.settings = () => ({ audio: { ...audioSettings } });
+let audioSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
 // UI (Görev 7, TD-04): bus → sinyaller; komutlar tek arayüzden sim'e.
-const uiState = createUiState(initialQuality);
+const uiState = createUiState(initialQuality, audioSettings);
 connectUi(bus, uiState, combat);
-const commands = createCommands(combat, setQuality, () => {
-  uiState.autoEquip.value = combat.inventory.autoEquip;
-});
+const setAudio = (patch: Partial<AudioSettings>): void => {
+  audioSettings = sanitizeAudio({ ...audioSettings, ...patch });
+  uiState.audio.value = audioSettings;
+  audio.applySettings(audioSettings);
+  if (audioSaveTimer) clearTimeout(audioSaveTimer);
+  audioSaveTimer = setTimeout(() => void saves.saveNow(combat).catch(() => {}), AUDIO_RULES.saveDebounceMs);
+};
+const commands = createCommands(
+  combat,
+  setQuality,
+  () => {
+    uiState.autoEquip.value = combat.inventory.autoEquip;
+  },
+  setAudio,
+);
 mountUi(ui, uiState, combat, commands);
 
 // Çevrimdışı ödül (TD-06): yüklemede (son kayıttan beri) ve sekme arka planda kalınca (loop:overflow).
@@ -156,6 +181,7 @@ if (!debug) stats.el.style.display = 'none';
 if (debug) {
   (window as unknown as { __game: unknown }).__game = {
     renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition,
+    audio: { director: audio, backend: audioBackend, setAudio, get settings() { return audioSettings; } },
     /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
     grantOffline: (sec: number) => grantOffline(sec * 1000),
     /**

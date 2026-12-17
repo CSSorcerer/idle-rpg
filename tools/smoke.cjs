@@ -165,6 +165,37 @@ const outDir = process.argv[3] ?? '.';
   }));
   results.skills = { sk0, sk1, layout: skLayout, combat: skCombat };
 
+  // Ses (Görev 16): ilk tıklamadan sonra bağlam running, bölge müziği çalıyor, sfx çalındı; ayarlar UI'den
+  // değişir ve kayda girer; sekme gizlenince bağlam askıya alınır, görünür olunca sürer.
+  await page.waitForTimeout(500);
+  const au0 = await page.evaluate(() => {
+    const a = window.__game.audio;
+    return { state: a.backend.state, music: a.backend.currentMusic, played: a.director.played, bytes: a.backend.bytes };
+  });
+  await page.click('button[data-tab="settings"]');
+  await page.waitForTimeout(150);
+  await page.click('#audio-mute');
+  const muted = await page.evaluate(() => ({ muted: window.__game.audio.settings.muted, slider: document.querySelector('#audio-music').disabled }));
+  await page.click('#audio-mute');
+  await page.fill('#audio-music', '35');
+  await page.waitForTimeout(100);
+  const auLayout = await inViewport();
+  const auSave = await page.evaluate(async () => (await window.__game.saves.saveNow()).settings.audio);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(300);
+  const hiddenState = await page.evaluate(() => window.__game.audio.backend.state);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(300);
+  const visibleState = await page.evaluate(() => window.__game.audio.backend.state);
+  await page.click('button[data-tab="battle"]');
+  results.audio = { au0, muted, auSave, hiddenState, visibleState, layout: auLayout };
+
   // Kayıt (Görev 8): kaydet → yenile → altın/CP korunuyor; dönüş ekranı açılır/kapanır.
   const before = await page.evaluate(async () => {
     const g = window.__game;
@@ -176,7 +207,7 @@ const outDir = process.argv[3] ?? '.';
   await page.waitForFunction(() => window.__game && window.__game.loop.tickCount > 0, null, { timeout: 15000 });
   const after = await page.evaluate(() => {
     const g = window.__game;
-    return { gold: g.combat.inventory.gold, cp: g.combat.heroPower, uid: g.combat.loot.nextItemUid, modal: !!document.querySelector('#offline-modal'), skills: JSON.stringify(g.combat.skills.toJSON()) };
+    return { gold: g.combat.inventory.gold, cp: g.combat.heroPower, uid: g.combat.loot.nextItemUid, modal: !!document.querySelector('#offline-modal'), skills: JSON.stringify(g.combat.skills.toJSON()), audioMusic: g.audio.settings.music, audioState: g.audio.backend.state };
   });
   await page.evaluate(() => window.__game.grantOffline(3 * 3600 + 12 * 60));
   await page.waitForSelector('#offline-modal', { timeout: 3000 });
@@ -326,8 +357,21 @@ const outDir = process.argv[3] ?? '.';
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
+  const au = results.audio;
   const ok =
     errors.length === 0 &&
+    au.au0.state === 'running' &&
+    ['ash_village', 'boss'].includes(au.au0.music) &&
+    au.au0.played > 0 &&
+    au.au0.bytes > 0 &&
+    au.muted.muted === true &&
+    au.muted.slider === true &&
+    au.auSave.music === 0.35 &&
+    au.auSave.muted === false &&
+    au.hiddenState === 'suspended' &&
+    au.visibleState === 'running' &&
+    results.save.after.audioMusic === 0.35 &&
+    results.save.after.audioState === 'locked' &&
     results.medium.calls > 0 &&
     results.low.shadow === false &&
     results.medium.shadow === true &&

@@ -4,7 +4,7 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { BOSS_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { AUDIO_TEXT, BOSS_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
 import { zoneForStage } from '../sim/zones';
 import { ZONE_TRANSITION } from '../data/zones';
 import { ACTIVE_SKILLS, PASSIVE_SKILLS, SKILL_BRANCHES, SKILL_TREE, type ActiveSkillId, type PassiveSkillId, type SkillBranch } from '../data/skills';
@@ -311,6 +311,7 @@ function SettingsScreen({ s, cmd }: Ctx) {
           ))}
         </div>
       </div>
+      <AudioSettingsView s={s} cmd={cmd} />
       <div class="setting">
         <span>Otomatik kuşan (CP artarsa)</span>
         <button
@@ -323,6 +324,46 @@ function SettingsScreen({ s, cmd }: Ctx) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Ses ayarları (Görev 16): sessiz anahtarı + müzik/efekt sürgüleri (0–100). */
+function AudioSettingsView({ s, cmd }: Pick<Ctx, 's' | 'cmd'>) {
+  const a = s.audio.value;
+  const slider = (key: 'music' | 'sfx', label: string) => (
+    <label class="setting">
+      <span>{label}</span>
+      <input
+        id={`audio-${key}`}
+        class="range"
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={Math.round(a[key] * 100)}
+        disabled={a.muted}
+        aria-label={label}
+        onInput={(e) => cmd.setAudio({ [key]: Number((e.currentTarget as HTMLInputElement).value) / 100 })}
+      />
+    </label>
+  );
+  return (
+    <>
+      <div class="setting">
+        <span>{AUDIO_TEXT.sound}</span>
+        <button
+          id="audio-mute"
+          class={`btn toggle${a.muted ? '' : ' on'}`}
+          role="switch"
+          aria-checked={!a.muted}
+          onClick={() => cmd.setAudio({ muted: !a.muted })}
+        >
+          {a.muted ? AUDIO_TEXT.off : AUDIO_TEXT.on}
+        </button>
+      </div>
+      {slider('music', AUDIO_TEXT.music)}
+      {slider('sfx', AUDIO_TEXT.sfx)}
+    </>
   );
 }
 

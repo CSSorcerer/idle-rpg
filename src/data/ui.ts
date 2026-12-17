@@ -136,3 +136,12 @@ export const ZONE_TEXT = {
   setting: 'Bölge',
   current: (zone: string, stage: number) => `${zone} · Aşama ${stage}`,
 } as const;
+
+/** Ses ayarları (Görev 16). */
+export const AUDIO_TEXT = {
+  sound: 'Ses',
+  music: 'Müzik',
+  sfx: 'Efektler',
+  on: 'Açık',
+  off: 'Kapalı',
+} as const;

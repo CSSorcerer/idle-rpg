@@ -128,6 +128,8 @@ export interface OfflineInput {
   seed: number;
   /** Öğrenilmiş aktif yetenekler (Görev 10). */
   actives?: readonly ActiveSkillDef[];
+  /** Verim çarpanı (Görev 21); yoksa `OFFLINE_RULES.efficiency`. 1 = ham analitik hız (model doğruluk testleri). */
+  efficiency?: number;
 }
 
 export interface OfflineEstimate {
@@ -152,12 +154,16 @@ export function farmStageFor(input: OfflineInput): StageRate | null {
   return null;
 }
 
-/** Analitik çevrimdışı tahmin. `elapsedMs` zaten sınırlanmış olmalı (`offlineElapsedMs`). Süreyle monoton. `capMs` üyelikle 24 sa (Görev 18). */
+/**
+ * Analitik çevrimdışı tahmin. `elapsedMs` zaten sınırlanmış olmalı (`offlineElapsedMs`). Süreyle monoton. `capMs` üyelikle 24 sa (Görev 18).
+ * Ödül = farm hızı × süre × verim (`OFFLINE_RULES.efficiency`, Görev 21).
+ */
 export function estimateOffline(input: OfflineInput, elapsedMs: number, capMs: number = OFFLINE_RULES.capMs): OfflineEstimate {
   const ms = clamp(Number.isFinite(elapsedMs) ? elapsedMs : 0, 0, capMs);
   const r = ms > 0 ? farmStageFor(input) : null;
   if (!r) return { elapsedMs: ms, farmStage: 0, kills: 0, stages: 0, gold: 0, itemCount: 0, xp: 0 };
-  const stagesF = ms / r.stageMs;
+  const eff = clamp(input.efficiency ?? OFFLINE_RULES.efficiency, 0, 1);
+  const stagesF = (ms / r.stageMs) * eff;
   const kills = Math.floor(stagesF * r.kills);
   const stages = Math.floor(stagesF);
   return {

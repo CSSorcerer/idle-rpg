@@ -3,12 +3,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../src/core/rng';
 import { ZONES } from '../../src/data/zones';
-import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, STAGE_SCALING, WAVE_RULES, type CombatStats } from '../../src/data/combat';
+import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, STAGE_RAMP, STAGE_SCALING, WAVE_RULES, type CombatStats } from '../../src/data/combat';
 import { ENEMIES } from '../../src/data/enemies';
 import { Combat, composeWave, isBossStage } from '../../src/sim/Combat';
 import { baseDamage, defenseFactor, expectedDps, rollDamage } from '../../src/sim/damage';
 import type { SimEvents } from '../../src/sim/events';
-import { attackIntervalMs, enemyStats, heroStats } from '../../src/sim/stats';
+import { attackIntervalMs, enemyStats, heroStats, stageRamp } from '../../src/sim/stats';
 
 const S = (o: Partial<CombatStats> = {}): CombatStats => ({
   hp: 100, atk: 100, def: 0, atkSpeed: 1, critRate: 0, critDmg: 2, ...o,
@@ -58,14 +58,27 @@ describe('statlar', () => {
 
   it('düşman aşama ölçeklemesi bileşik ve boss çarpanlı', () => {
     const base = ENEMY_UNITS.grave_soldier.stats;
-    expect(enemyStats('grave_soldier', 1)).toEqual(base);
+    // Görev 21: erken rampa — aşama 1'de HP/ATK × STAGE_RAMP.start, DEF etkilenmez.
+    const s1 = enemyStats('grave_soldier', 1);
+    expect(s1.hp).toBe(Math.round(base.hp * STAGE_RAMP.start));
+    expect(s1.atk).toBe(Math.round(base.atk * STAGE_RAMP.start));
+    expect(s1.def).toBe(base.def);
     const s11 = enemyStats('grave_soldier', 11);
     const forest = ZONES[1]!;
-    expect(s11.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 10 * forest.scale.hp));
-    expect(s11.atk).toBe(Math.round(base.atk * STAGE_SCALING.atk ** 10 * forest.scale.atk));
+    expect(s11.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 10 * stageRamp(11) * forest.scale.hp));
+    expect(s11.atk).toBe(Math.round(base.atk * STAGE_SCALING.atk ** 10 * stageRamp(11) * forest.scale.atk));
     const b = enemyStats('grave_soldier', 10, true);
-    expect(b.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 9 * ZONES[0]!.boss.hpMult));
+    expect(b.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 9 * stageRamp(10) * ZONES[0]!.boss.hpMult));
+    const s30 = enemyStats('grave_soldier', 30);
+    expect(s30.hp).toBe(Math.round(base.hp * STAGE_SCALING.hp ** 29 * ZONES[2]!.scale.hp));
     for (let st = 1; st < 60; st++) expect(enemyStats('dire_wolf', st + 1).hp).toBeGreaterThanOrEqual(enemyStats('dire_wolf', st).hp);
+  });
+
+  it('erken rampa: start → 1 doğrusal, rampa sonrası 1', () => {
+    expect(stageRamp(1)).toBeCloseTo(STAGE_RAMP.start);
+    expect(stageRamp(STAGE_RAMP.stages)).toBe(1);
+    expect(stageRamp(STAGE_RAMP.stages + 20)).toBe(1);
+    for (let st = 1; st < STAGE_RAMP.stages; st++) expect(stageRamp(st + 1)).toBeGreaterThan(stageRamp(st));
   });
 
   it('saldırı aralığı', () => {

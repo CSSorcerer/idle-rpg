@@ -19,4 +19,9 @@ export const OFFLINE_RULES = {
   survivalMargin: 0.3,
   /** Çok hedefli yeteneğin (yarma) fazladan hedeflerinin beklenen verimi (hedef her zaman yok / fazla hasar). */
   skillSplashEff: 0.5,
+  /**
+   * Çevrimdışı verim (Görev 21): analitik farm hızının bu oranı ödüllendirilir (öldürme → altın/XP/eşya).
+   * Hedef: çevrimdışı saatlik ödül aktif oyunun ~%40–60'ı (aktif oyun daha yüksek aşamada da savaşır).
+   */
+  efficiency: 0.45,
 } as const;

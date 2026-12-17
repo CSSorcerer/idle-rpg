@@ -32,26 +32,32 @@ export const HERO_PER_LEVEL: Pick<CombatStats, 'hp' | 'atk' | 'def'> = { hp: 60,
 
 export const ENEMY_UNITS = {
   grave_soldier: {
-    stats: { hp: 120, atk: 8, def: 12, atkSpeed: 0.7, critRate: 0.05, critDmg: 1.5 },
+    stats: { hp: 420, atk: 20, def: 12, atkSpeed: 0.7, critRate: 0.05, critDmg: 1.5 },
     windupMs: 450,
   },
   skeleton_warrior: {
-    stats: { hp: 90, atk: 7, def: 8, atkSpeed: 0.8, critRate: 0.05, critDmg: 1.5 },
+    stats: { hp: 315, atk: 18, def: 8, atkSpeed: 0.8, critRate: 0.05, critDmg: 1.5 },
     windupMs: 400,
   },
   dire_wolf: {
-    stats: { hp: 70, atk: 6, def: 4, atkSpeed: 1.1, critRate: 0.08, critDmg: 1.4 },
+    stats: { hp: 245, atk: 15, def: 4, atkSpeed: 1.1, critRate: 0.08, critDmg: 1.4 },
     windupMs: 300,
   },
   /** Kül Tacı (Görev 13): yalnızca Boss Arenası boss'u — yavaş, ağır vuruşlu dev. */
   ash_crown: {
-    stats: { hp: 150, atk: 11, def: 14, atkSpeed: 0.6, critRate: 0.05, critDmg: 1.6 },
+    stats: { hp: 525, atk: 28, def: 14, atkSpeed: 0.6, critRate: 0.05, critDmg: 1.6 },
     windupMs: 650,
   },
 } as const satisfies Record<EnemyId, UnitDef>;
 
 /** Aşama başına bileşik büyüme: stat × growth^(aşama-1). */
-export const STAGE_SCALING = { hp: 1.13, atk: 1.1, def: 1.08 } as const;
+export const STAGE_SCALING = { hp: 1.14, atk: 1.11, def: 1.08 } as const;
+
+/**
+ * Erken rampa (Görev 21): ilk `stages` aşamada düşman HP/ATK'si × [start → 1] (doğrusal). İlk aşamalar
+ * ekipmansız Sv 1 kahramanla ölmeden geçilir; zorluk bölge 2 ortasına kadar tam güce çıkar.
+ */
+export const STAGE_RAMP = { stages: 15, start: 0.3 } as const;
 
 export const WAVE_RULES = {
   wavesPerStage: 5,

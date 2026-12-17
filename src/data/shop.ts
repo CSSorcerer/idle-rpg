@@ -33,7 +33,7 @@ export const SHOP_RULES = {
   /** Başlangıç paketi (mock, tek seferlik): elmas + altın (öldürme altını katı) + nadirlikte eşya. */
   starter: { reward: { diamonds: 300, goldKills: 400 } as RewardDef, itemRarity: 'epic' as RarityId, items: 1 },
   /** Reklam ödülü (mock, opsiyonel): günlük ortak sınır; elmas veya çevrimdışı ödülü 2×. */
-  ads: { dailyLimit: 3, diamonds: 20, offlineMult: 2 },
+  ads: { dailyLimit: 3, diamonds: 10, offlineMult: 2 },
   /** Mock sağlayıcı gecikmesi (ms) — gerçek akışı taklit eder. */
   mockDelayMs: { purchase: 700, ad: 1200 },
 } as const;

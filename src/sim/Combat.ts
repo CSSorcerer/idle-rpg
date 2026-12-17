@@ -10,7 +10,7 @@
  * Kahraman statları = seviye + kuşanılmış ekipman (`refreshHero`).
  */
 import { mulberry32, hashSeed, type Rng } from '../core/rng';
-import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, WAVE_RULES, type CombatStats } from '../data/combat';
+import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, RETREAT_RULES, WAVE_RULES, type CombatStats } from '../data/combat';
 import type { BossPhaseDef, ZoneDef, ZoneId } from '../data/zones';
 import { zoneForStage } from './zones';
 import type { EnemyId } from '../data/enemies';
@@ -99,6 +99,8 @@ export interface CombatCounters {
   /** Boss faz geçişleri / ağır vuruşlar (Görev 13). */
   bossPhases: number;
   heavyAttacks: number;
+  /** Art arda ölümle geri çekilme sayısı (Görev 22). */
+  retreats: number;
 }
 
 const noopEmit: SimEmit = () => {};
@@ -154,6 +156,16 @@ export class Combat {
   phase: Phase = 'wait';
   /** Boss başarısız olunca önceki aşamada kalınır; `challengeBoss()` ile ilerlemeye döner. */
   farming = false;
+  /**
+   * Otomatik ilerleme (Görev 22, oyuncu ayarı): farm'dayken aşama temizlenince `RETREAT_RULES` kuralıyla
+   * yeniden ilerlemeyi dener. Oturumluk; kayıtta uygulama ayarı olarak tutulur.
+   */
+  autoAdvance = false;
+  /** Aynı normal aşamada art arda kahraman ölümü (aşama temizlenince / ilerleyince sıfırlanır). */
+  deathStreak = 0;
+  /** Farm başlangıcındaki CP ve savaş zamanı (otomatik ilerleme ölçütü; <0 = henüz ölçülmedi). */
+  private farmCp = 0;
+  private farmSinceMs = -1;
   bossTimerMs = 0;
   /** Son `zone:enter` yayılan bölge (null = henüz aşama başlamadı). Bölge aşamadan türetilir (kayıtta yok). */
   zoneId: ZoneId | null = null;
@@ -177,6 +189,7 @@ export class Combat {
     lifesteal: 0,
     bossPhases: 0,
     heavyAttacks: 0,
+    retreats: 0,
   };
   /** Yetenek ağacı (Görev 10). Değiştirmek için `learnSkill`/`resetSkills`. */
   readonly skills = new SkillTree();
@@ -349,6 +362,29 @@ export class Combat {
   /** Farm modundan çık: sıradaki aşama temizlenince boss'a ilerlenir. */
   challengeBoss(): void {
     this.farming = false;
+    this.deathStreak = 0;
+    this.farmSinceMs = -1;
+  }
+
+  /** Farm'a geç: otomatik ilerleme ölçütü buradan başlar. */
+  private startFarming(): void {
+    this.farming = true;
+    this.farmCp = this.heroPower;
+    this.farmSinceMs = this.timeMs;
+  }
+
+  /** Farm'da aşama temizlendi: otomatik ilerleme kuralı (CP artışı veya süre). */
+  private checkAutoAdvance(): void {
+    if (!this.farming || !this.autoAdvance) return;
+    if (this.farmSinceMs < 0) {
+      // Kayıttan farm'da yüklendi: ölçüt şimdi başlar.
+      this.farmCp = this.heroPower;
+      this.farmSinceMs = this.timeMs;
+      return;
+    }
+    if (this.heroPower >= this.farmCp * RETREAT_RULES.autoAdvanceCpGain || this.timeMs - this.farmSinceMs >= RETREAT_RULES.autoAdvanceMs) {
+      this.challengeBoss();
+    }
   }
 
   /** Tek sabit adım. */
@@ -613,6 +649,8 @@ export class Combat {
       this.counters.stagesCleared++;
       this.emit('stage:clear', { stage: this.stage, boss });
       if (this.lootEnabled) this.giveItems(HERO_UID, this.loot.onStageClear(this.stage, boss));
+      this.deathStreak = 0;
+      this.checkAutoAdvance();
       if (!this.farming) this.stage++;
       this.wave = 0;
     } else {
@@ -626,12 +664,23 @@ export class Combat {
   private fail(reason: FailReason): void {
     const failed = this.stage;
     const boss = this.isBossStage;
+    let retreat = false;
     if (boss) {
       this.counters.bossFails++;
       this.stage = Math.max(1, this.stage - 1);
-      this.farming = true;
+      this.deathStreak = 0;
+      this.startFarming();
+    } else if (reason === 'hero-death' && ++this.deathStreak >= RETREAT_RULES.deathsToRetreat && this.stage > 1) {
+      // Art arda ölüm (Görev 22): bir alt (boss olmayan) aşamaya çekil ve farm'la.
+      let s = this.stage - 1;
+      if (isBossStage(s) && s > 1) s--;
+      this.stage = s;
+      this.deathStreak = 0;
+      this.counters.retreats++;
+      retreat = true;
+      this.startFarming();
     }
-    this.emit('stage:fail', { stage: failed, reason, nextStage: this.stage });
+    this.emit('stage:fail', { stage: failed, reason, nextStage: this.stage, retreat });
     for (let i = 0; i < this.enemyCount; i++) {
       const e = this.enemies[i]!;
       if (e.alive) {

@@ -23,7 +23,8 @@ export class StatsPanel {
     this.el.id = 'stats';
     Object.assign(this.el.style, {
       position: 'absolute',
-      bottom: 'calc(env(safe-area-inset-bottom) + 68px)',
+      // Görev 22: savaş alanının sol orta bölgesi — alt sayfaları, eşya detayını ve ipucu kartını örtmez.
+      top: 'calc(env(safe-area-inset-top) + 250px)',
       left: 'calc(env(safe-area-inset-left) + 4px)',
       background: 'rgba(0,0,0,0.6)',
       color: '#9f9',
@@ -50,7 +51,8 @@ export class StatsPanel {
       }
       this.el.appendChild(row);
     }
-    parent.appendChild(this.el);
+    // UI katmanının altına (Görev 22): açılan sayfalar/kartlar paneli örter, panel onları örtmez.
+    parent.prepend(this.el);
   }
 
   /** Her render karesinden sonra çağrılır (renderer.info güncel iken). */

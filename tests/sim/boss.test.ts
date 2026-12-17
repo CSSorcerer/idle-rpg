@@ -194,7 +194,8 @@ describe('boss fazları — savaş', () => {
     const w = new Combat({ seed: 5, startStage: 40, heroLevel: 20, loot: false, xp: false, emit: weak.emit });
     w.fastForward((BOSS_RULES.timeLimitMs / 100) * 2);
     expect(w.farming).toBe(true);
-    expect(w.stage).toBe(39);
+    // İlk başarısızlık 39'a düşürür (sonrasında zayıf kahraman art arda ölümle daha da geri çekilebilir — Görev 22).
+    expect(weak.log.find((e) => e.type === 'stage:fail')!.p).toMatchObject({ stage: 40, nextStage: 39, retreat: false });
     expect(weak.log.filter((e) => e.type === 'zone:enter').map((e) => e.p.zone).slice(0, 2)).toEqual(['boss_arena', 'forgotten_dungeon']);
   });
 

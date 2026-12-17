@@ -5,7 +5,6 @@
  */
 import { ACTIVE_SKILL_IDS, ACTIVE_SKILLS } from '../../src/data/skills';
 import { QUEST_IDS } from '../../src/data/economy';
-import { BOSS_RULES } from '../../src/data/combat';
 import { ECONOMY_RULES } from '../../src/data/economy';
 import { Combat } from '../../src/sim/Combat';
 import { Economy, trackEconomy } from '../../src/sim/economy';
@@ -170,15 +169,8 @@ export function simulateProfile(profile: BalanceProfile, seed: number, hours: nu
     }
   };
 
-  // Oyuncu kararları.
-  let failCp = 0;
-  let failActive = 0;
-  on('stage:fail', (p) => {
-    if (p.stage % BOSS_RULES.every === 0) {
-      failCp = combat.heroPower;
-      failActive = activeMs;
-    }
-  });
+  // Oyuncu kararları. Farm'dan yeniden ilerleme oyundaki otomatik ilerleme kuralıyla (Görev 22, RETREAT_RULES).
+  combat.autoAdvance = true;
   const learnSkills = (): void => {
     for (;;) {
       let learned = false;
@@ -218,11 +210,6 @@ export function simulateProfile(profile: BalanceProfile, seed: number, hours: nu
     }
     syncDiamonds();
     syncGold();
-    if (combat.farming && (combat.heroPower >= failCp * BALANCE_SIM.bossRetryCpGain || activeMs - failActive >= BALANCE_SIM.bossRetryMin * MIN)) {
-      combat.challengeBoss();
-      failActive = activeMs;
-      failCp = combat.heroPower;
-    }
   };
 
   const avgOf = (f: (it: Item) => number): number => {
@@ -297,11 +284,8 @@ export function simulateProfile(profile: BalanceProfile, seed: number, hours: nu
       }
       startDay();
       syncDiamonds();
-      if (combat.farming) {
-        combat.challengeBoss();
-        failActive = activeMs;
-        failCp = combat.heroPower;
-      }
+      // Oturum başında oyuncu "İlerle"ye basar.
+      if (combat.farming) combat.challengeBoss();
       manage();
       const sessionEnd = Math.min(end, start + mins * MIN);
       while (now < sessionEnd) {

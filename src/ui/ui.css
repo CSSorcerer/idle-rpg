@@ -63,6 +63,8 @@
 .hp-text { position: relative; display: block; text-align: center; font-size: 12px; line-height: 16px; font-weight: 700; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
 .xp-row { display: flex; align-items: center; gap: 6px; margin-top: -2px; }
 .xp-level { font-size: 11px; font-weight: 800; color: var(--accent); text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; min-width: 34px; }
+.lvl-pop { display: inline-block; animation: lvl-pop 0.9s ease-out; }
+@keyframes lvl-pop { 0% { transform: scale(1.9); color: #fff3c0; text-shadow: 0 0 10px #ffc94a; } 100% { transform: scale(1); } }
 .xp-bar { position: relative; flex: 1; height: 5px; border-radius: 3px; overflow: hidden; background: rgba(10, 10, 20, 0.8); border: 1px solid rgba(140, 170, 255, 0.25); }
 .xp-fill { position: absolute; inset: 0; transform-origin: left center; background: linear-gradient(90deg, #3a5fd0, #8fb4ff); transition: transform 0.25s ease-out; }
 .btn.boss-btn { align-self: center; pointer-events: auto; background: linear-gradient(180deg, #8c2a1e, #5a160f); border-color: #ff6b57; color: #ffe3dc; text-shadow: 0 1px 2px #000; }
@@ -288,3 +290,22 @@
 .modal-actions .btn.wide { font-size: 15px; }
 .btn.ad-btn { margin-top: 10px; margin-bottom: 6px; border-color: #e8c26a; color: #ffe6a8; font-size: 14px; }
 .modal-sub.doubled { margin-top: 10px; color: #ffe6a8; font-weight: 700; }
+
+/* Onboarding ipucu kartı (Görev 22): menünün üstünde, savaşı engellemez */
+.tip-card {
+  position: absolute; left: calc(12px + var(--sa-l, 0px)); right: calc(12px + var(--sa-r, 0px)); bottom: calc(var(--nav-h) + var(--sa-b, 0px) + 10px);
+  max-width: 420px; margin: 0 auto; pointer-events: auto; padding: 10px 12px; border-radius: 10px;
+  background: rgba(16, 14, 24, 0.94); border: 1px solid var(--accent); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  animation: tip-in 0.25s ease-out;
+}
+@keyframes tip-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tip-title { font-weight: 800; color: var(--accent); font-size: 14px; margin-bottom: 4px; }
+.tip-text { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.tip-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.tip-skip { background: transparent; }
+.setting-hint { display: block; font-size: 11px; margin-top: 2px; max-width: 240px; }
+
+/* Ayarlar sayfası (Görev 22): satırlar sayfa yüksekliğini aşınca kaydırılır (menünün/ekranın dışına taşmaz) */
+.settings-screen { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.settings-screen > .sheet-head { flex: 0 0 auto; }
+.settings-screen > .setting { flex: 0 0 auto; }

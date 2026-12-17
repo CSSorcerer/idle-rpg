@@ -130,6 +130,16 @@ export class CombatView {
       this.boss = zoneById(p.zone).boss;
     });
     on('quality:changed', (p) => this.setQuality(p.level));
+    on('hero:levelup', () => this.onLevelUp());
+  }
+
+  /** Seviye atlama (Görev 22): kahramanda altın parçacık toplanması + patlama. */
+  private onLevelUp(): void {
+    const L = COMBAT_VIEW.levelUp;
+    const p = this.hero.position;
+    const y = this.heroNumberHeight * L.height;
+    this.vfx.gather(p.x, y, p.z, L.color);
+    this.vfx.burst(p.x, y, p.z, L.color, 'hit');
   }
 
   /** Kalite (Görev 15): gerçek gölge yoksa blob gölge. */

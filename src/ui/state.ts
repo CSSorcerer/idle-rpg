@@ -5,7 +5,8 @@
 import type { AdFail, ProviderStatus, PurchaseFail } from '../platform/purchases';
 import { batch, signal, type Signal } from '@preact/signals';
 import { RARITIES, RARITY_DEFS, type SlotId } from '../data/items';
-import { ECONOMY_TEXT, SHOP_TEXT, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { ECONOMY_TEXT, ONBOARDING_TEXT, SHOP_TEXT, UI_RULES, ZONE_TEXT, type TipId } from '../data/ui';
+import type { Onboarding } from './onboarding';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import type { QualityLevel } from '../render/QualitySettings';
@@ -66,7 +67,40 @@ export interface UiCommands {
   /** Günlük giriş / görev ödülünü al (Görev 17). */
   claimLogin(): LoginClaim;
   claimQuest(id: QuestId): QuestClaim;
+  /** Onboarding (Görev 22): ipucunu kapat / tümünü kapat / yeniden göster; otomatik ilerleme ayarı. */
+  dismissTip(): void;
+  skipTips(): void;
+  resetTips(): void;
+  setAutoAdvance(on: boolean): void;
 }
+
+/** Oynanış komutları (Görev 22) — uygulama sağlar (kayıt + onboarding). */
+export type GameplayCommands = Pick<UiCommands, 'dismissTip' | 'skipTips' | 'resetTips' | 'setAutoAdvance'>;
+
+/** Onboarding makinesini UI sinyaline bağla (ipucu değişince `state.tip`). Döner: komutlar (kayıt tetikleyicisiyle). */
+export function connectOnboardingUi(state: UiState, ob: Onboarding, save: () => void = () => {}): Pick<UiCommands, 'dismissTip' | 'skipTips' | 'resetTips'> {
+  const sync = (): void => {
+    state.tip.value = ob.current;
+  };
+  ob.onChange = sync;
+  sync();
+  return {
+    dismissTip: () => {
+      ob.dismiss();
+      save();
+    },
+    skipTips: () => {
+      ob.skipAll();
+      save();
+    },
+    resetTips: () => {
+      ob.reset();
+      save();
+    },
+  };
+}
+
+const NO_GAMEPLAY: GameplayCommands = { dismissTip: () => {}, skipTips: () => {}, resetTips: () => {}, setAutoAdvance: () => {} };
 
 /** Ekonomi komutları (Görev 17): saat ve altın birimi uygulamadan gelir. */
 export interface EconomyCommands {
@@ -96,6 +130,7 @@ export function createCommands(
   setAudio: (patch: Partial<AudioSettings>) => void = () => {},
   econ: EconomyCommands | null = null,
   setGraphics: UiCommands['setGraphics'] = () => {},
+  gameplay: GameplayCommands = NO_GAMEPLAY,
 ): UiCommands {
   const done = <T>(v: T): T => {
     after?.();
@@ -119,6 +154,10 @@ export function createCommands(
     setAudio: (patch) => setAudio(patch),
     claimLogin: () => (econ ? done(econ.claimLogin()) : { ok: false, reason: 'claimed' }),
     claimQuest: (id) => (econ ? done(econ.claimQuest(id)) : { ok: false, reason: 'incomplete' }),
+    dismissTip: () => gameplay.dismissTip(),
+    skipTips: () => gameplay.skipTips(),
+    resetTips: () => gameplay.resetTips(),
+    setAutoAdvance: (on) => gameplay.setAutoAdvance(on),
   };
 }
 
@@ -199,6 +238,9 @@ export interface UiState {
   graphics: Signal<GraphicsView>;
   /** Çıkış onayı (Android geri tuşu, en üst katmanda). */
   exitConfirm: Signal<boolean>;
+  /** Onboarding (Görev 22): gösterilen ipucu (null = yok); otomatik ilerleme ayarı. */
+  tip: Signal<TipId | null>;
+  autoAdvance: Signal<boolean>;
 }
 
 export interface GraphicsView {
@@ -253,6 +295,8 @@ export function createUiState(quality: QualityLevel = 'medium', audio: AudioSett
     storeStatus: signal({ purchases: 'ready', ads: 'ready', privacyOptions: false }),
     graphics: signal({ choice: 'auto', autoLevel: null, measuring: false, fpsCap: 60 }),
     exitConfirm: signal(false),
+    tip: signal(null),
+    autoAdvance: signal(true),
   };
 }
 
@@ -384,6 +428,14 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
         state.hp.value = p.hp;
         state.invVersion.value++; // eşya detayındaki CP farkı seviyeye bağlı
         syncSkills(); // yeni puan / seviye kilidi açılan düğümler
+        // Seviye atlama geri bildirimi (Görev 22): bildirim (ses AudioDirector'da, efekt CombatView'da).
+        pushToast(state, {
+          id: ++toastId,
+          text: ONBOARDING_TEXT.levelUp(p.level),
+          sub: ONBOARDING_TEXT.levelUpSub(src.skillPoints),
+          color: UI_RULES.levelUpColor,
+          until: now() + UI_RULES.toastMs,
+        });
       }),
     ),
     bus.on('skills:changed', (p) =>

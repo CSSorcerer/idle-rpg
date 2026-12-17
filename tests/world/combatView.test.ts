@@ -127,7 +127,7 @@ describe('CombatView olay → görünüm', () => {
     bus.emit('combat:death', { uid: HERO_UID, side: 'hero' });
     expect(view.heroDead).toBe(true);
     expect(view.heroAnim.clip).toBe('Death');
-    bus.emit('stage:fail', { stage: 1, reason: 'hero-death', nextStage: 1 });
+    bus.emit('stage:fail', { stage: 1, reason: 'hero-death', nextStage: 1, retreat: false });
     bus.emit('combat:despawn', { uid: 5 });
     const v = view.pool[0]!;
     expect(v.state).toBe('fade');
@@ -311,5 +311,13 @@ describe('CombatView blob gölge + kamera ipuçları (Görev 15)', () => {
     expect(cues[1]!.cue).toBe('phasePunch');
     view.dispose();
   });
-});
 
+  it('seviye atlama (Görev 22): kahramanda altın parçacık efekti', () => {
+    const { bus, view } = setup();
+    view.vfx.update(0.016);
+    const before = view.vfx.pool.active;
+    bus.emit('hero:levelup', { level: 2, prev: 1, maxHp: 1000, hp: 1000, cp: 100 });
+    expect(view.vfx.pool.active).toBeGreaterThan(before);
+    view.dispose();
+  });
+});

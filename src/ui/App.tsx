@@ -4,8 +4,9 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { AUDIO_TEXT, BOSS_TEXT, ECONOMY_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SHOP_TEXT, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { AUDIO_TEXT, BOSS_TEXT, ECONOMY_TEXT, OFFLINE_TEXT, ONBOARDING_TEXT, PROGRESS_TEXT, TIPS, RARITY_NAMES, SHOP_TEXT, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
 import { zoneForStage } from '../sim/zones';
+import { isBossStage } from '../sim/Combat';
 import { ZONE_TRANSITION } from '../data/zones';
 import { ACTIVE_SKILLS, PASSIVE_SKILLS, SKILL_BRANCHES, SKILL_TREE, type ActiveSkillId, type PassiveSkillId, type SkillBranch } from '../data/skills';
 import { QUALITY_LEVELS, type QualityLevel } from '../render/QualitySettings';
@@ -98,17 +99,41 @@ function Hud({ s, src, cmd }: Pick<Ctx, 's' | 'src' | 'cmd'>) {
         </span>
       </div>
       <div class="xp-row">
-        <span id="hud-level" class="xp-level">{PROGRESS_TEXT.level(s.level.value)}</span>
+        <span id="hud-level" key={s.level.value} class="xp-level lvl-pop">
+          {PROGRESS_TEXT.level(s.level.value)}
+        </span>
         <div class="xp-bar" role="progressbar" aria-label="XP" aria-valuenow={s.xp.value} aria-valuemax={s.xpNext.value}>
           <div id="hud-xp" class="xp-fill" style={{ transform: `scaleX(${Math.max(0, Math.min(1, s.xp.value / s.xpNext.value))})` }} />
         </div>
       </div>
       <SkillBar s={s} src={src} />
       {s.farming.value ? (
-        <button class="btn boss-btn" onClick={() => cmd.challengeBoss()}>
-          Boss'a meydan oku
+        // Farm (Görev 22): sıradaki aşama boss ise "Boss'a meydan oku", değilse (art arda ölümle geri çekilme) "İlerle".
+        <button id="hud-advance" class="btn boss-btn" onClick={() => cmd.challengeBoss()}>
+          {isBossStage(s.stage.value + 1) ? ONBOARDING_TEXT.challengeBoss : ONBOARDING_TEXT.advance}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/** Onboarding ipucu kartı (Görev 22): menünün üstünde; savaşı engellemez, "Anladım" / "İpuçlarını kapat". */
+function TipCard({ s, cmd }: Pick<Ctx, 's' | 'cmd'>) {
+  const id = s.tip.value;
+  if (!id || s.offline.value) return null;
+  const t = TIPS[id];
+  return (
+    <div id="tip-card" class="tip-card" role="dialog" aria-live="polite" data-tip={id}>
+      <div class="tip-title">{t.title}</div>
+      <div class="tip-text">{t.text}</div>
+      <div class="tip-actions">
+        <button id="tip-skip" class="btn tip-skip" onClick={() => cmd.skipTips()}>
+          {ONBOARDING_TEXT.skipAll}
+        </button>
+        <button id="tip-ok" class="btn primary" onClick={() => cmd.dismissTip()}>
+          {ONBOARDING_TEXT.ok}
+        </button>
+      </div>
     </div>
   );
 }
@@ -337,6 +362,27 @@ function SettingsScreen({ s, cmd, shop }: Ctx) {
           onClick={() => cmd.setAutoEquip(!s.autoEquip.value)}
         >
           {s.autoEquip.value ? 'Açık' : 'Kapalı'}
+        </button>
+      </div>
+      <div class="setting">
+        <span>
+          {ONBOARDING_TEXT.autoAdvance}
+          <span class="setting-hint muted">{ONBOARDING_TEXT.autoAdvanceHint}</span>
+        </span>
+        <button
+          id="set-auto-advance"
+          class={`btn toggle${s.autoAdvance.value ? ' on' : ''}`}
+          role="switch"
+          aria-checked={s.autoAdvance.value}
+          onClick={() => cmd.setAutoAdvance(!s.autoAdvance.value)}
+        >
+          {s.autoAdvance.value ? 'Açık' : 'Kapalı'}
+        </button>
+      </div>
+      <div class="setting">
+        <span>{ONBOARDING_TEXT.resetTips}</span>
+        <button id="set-reset-tips" class="btn" onClick={() => cmd.resetTips()}>
+          Göster
         </button>
       </div>
       <PrivacySettingsView s={s} shop={shop} />
@@ -998,6 +1044,7 @@ function App(ctx: Ctx) {
       {tab === 'quests' ? <QuestsScreen {...ctx} /> : null}
       {tab === 'shop' ? <ShopScreen {...ctx} /> : null}
       {tab === 'settings' ? <SettingsScreen {...ctx} /> : null}
+      {tab === 'battle' ? <TipCard {...ctx} /> : null}
       <Nav {...ctx} />
       <OfflineModal {...ctx} />
       <ShopConfirm {...ctx} />

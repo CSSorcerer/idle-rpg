@@ -39,7 +39,7 @@ export interface CombatEvents {
    */
   'boss:phase': { uid: number; phase: number; prev: number; phases: number; hp: number; maxHp: number; roarMs: number };
   /** Aşama başarısız: kahraman öldü veya boss süresi doldu. nextStage = yeniden denenecek aşama. */
-  'stage:fail': { stage: number; reason: FailReason; nextStage: number };
+  'stage:fail': { stage: number; reason: FailReason; nextStage: number; /** Art arda ölümle bir alt aşamaya çekildi (Görev 22). */ retreat: boolean };
 }
 
 /** Düşen eşyanın akıbeti: kuşanıldı (otomatik kuşanma), çantaya kondu, çanta dolu → otomatik satıldı. */

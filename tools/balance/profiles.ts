@@ -65,9 +65,6 @@ export const BALANCE_SIM = {
   hours: 72,
   /** Aktif oyunda karar aralığı (dk): kuşan/geliştir/yetenek/görev/boss denemesi. */
   checkMin: 2,
-  /** Boss'a yeniden meydan okuma: CP bu oranda arttıysa ya da şu kadar aktif dk geçtiyse. */
-  bossRetryCpGain: 1.03,
-  bossRetryMin: 10,
   /** Duvar: en yüksek aşama bu kadar aktif dk artmazsa. */
   wallMin: 15,
   /** Pasif öğrenme sırası (aktifler açıldıkça önce öğrenilir). */

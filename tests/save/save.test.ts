@@ -122,7 +122,7 @@ describe('bozuk kayıt', () => {
   it('SaveManager: bozuk kayıtta güvenli başlangıç (save null + hata), boşta hata yok', async () => {
     const store = memoryStore();
     const m = new SaveManager(store);
-    expect(await m.load()).toEqual({ save: null, error: null });
+    expect(await m.load()).toEqual({ save: null, error: null, source: null });
     await store.set('save', '{bozuk');
     const r = await m.load();
     expect(r.save).toBeNull();

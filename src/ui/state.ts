@@ -17,6 +17,7 @@ import { ACTIVE_SKILL_IDS, ACTIVE_SKILLS, type ActiveSkillId, type SkillId } fro
 import type { LearnResult } from '../sim/skills';
 import { ZONE_TRANSITION, type ZoneDef } from '../data/zones';
 import { zoneById } from '../sim/zones';
+import { AUDIO_DEFAULTS, type AudioSettings } from '../data/audio';
 
 /** Sim'in UI'nin okuduğu kısmı (Combat yapısal olarak uyar). */
 export interface UiSource {
@@ -52,6 +53,8 @@ export interface UiCommands {
   /** Yetenek ağacı (Görev 10). */
   learnSkill(id: SkillId): LearnResult;
   resetSkills(): boolean;
+  /** Ses ayarlarını değiştir (Görev 16; kısmi güncelleme). */
+  setAudio(patch: Partial<AudioSettings>): void;
 }
 
 export interface CommandTarget {
@@ -61,7 +64,12 @@ export interface CommandTarget {
   resetSkills(): boolean;
 }
 
-export function createCommands(target: CommandTarget, setQuality: (q: QualityLevel) => void, after?: () => void): UiCommands {
+export function createCommands(
+  target: CommandTarget,
+  setQuality: (q: QualityLevel) => void,
+  after?: () => void,
+  setAudio: (patch: Partial<AudioSettings>) => void = () => {},
+): UiCommands {
   const done = <T>(v: T): T => {
     after?.();
     return v;
@@ -80,6 +88,7 @@ export function createCommands(target: CommandTarget, setQuality: (q: QualityLev
     setQuality: (q) => done(setQuality(q)),
     learnSkill: (id) => done(target.learnSkill(id)),
     resetSkills: () => done(target.resetSkills()),
+    setAudio: (patch) => setAudio(patch),
   };
 }
 
@@ -142,9 +151,11 @@ export interface UiState {
   skillPoints: Signal<number>;
   skillVersion: Signal<number>;
   cooldowns: Record<ActiveSkillId, Signal<number>>;
+  /** Ses ayarları (Görev 16). */
+  audio: Signal<AudioSettings>;
 }
 
-export function createUiState(quality: QualityLevel = 'medium'): UiState {
+export function createUiState(quality: QualityLevel = 'medium', audio: AudioSettings = AUDIO_DEFAULTS): UiState {
   return {
     hp: signal(0),
     maxHp: signal(1),
@@ -177,6 +188,7 @@ export function createUiState(quality: QualityLevel = 'medium'): UiState {
     skillPoints: signal(0),
     skillVersion: signal(0),
     cooldowns: { cleave: signal(0), shadowStrike: signal(0), bloodDrain: signal(0) },
+    audio: signal({ ...audio }),
   };
 }
 

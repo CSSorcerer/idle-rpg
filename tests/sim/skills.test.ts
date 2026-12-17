@@ -218,7 +218,7 @@ describe('kayıt v3', () => {
     c.learnSkill('swiftness');
     const s = snapshot(c, 5);
     expect(s.version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(3);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(3);
     const r = restoreCombat(parseSave(JSON.stringify(s)));
     expect(r.skills.toJSON()).toEqual(c.skills.toJSON());
     expect(r.heroPower).toBe(c.heroPower);
@@ -227,7 +227,7 @@ describe('kayıt v3', () => {
     const v2 = { ...s, version: 2 } as Record<string, unknown>;
     delete v2.skills;
     const m = parseSave(JSON.stringify(v2));
-    expect(m.version).toBe(3);
+    expect(m.version).toBe(SAVE_VERSION);
     expect(m.skills).toEqual({});
     expect(restoreCombat(m).skillPoints).toBe(skillPointsAt(9));
   });

@@ -8,8 +8,9 @@ import type { Item } from '../sim/items';
 import { UPGRADE_RULES } from '../data/progression';
 import { isSkillId, skillMaxRank, type SkillId } from '../data/skills';
 import { skillPointsAt, spentPoints, type SkillRanks } from '../sim/skills';
+import { AUDIO_DEFAULTS, type AudioSettings } from '../data/audio';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface SaveV1 {
   version: 1;
@@ -44,7 +45,20 @@ export interface SaveV3 extends Omit<SaveV2, 'version'> {
   skills: SkillRanks;
 }
 
-export type SaveData = SaveV3;
+/** Oyuncu ayarları (Görev 16): şimdilik ses. */
+export interface SaveSettings {
+  audio: AudioSettings;
+}
+
+export const defaultSettings = (): SaveSettings => ({ audio: { ...AUDIO_DEFAULTS } });
+
+/** v4 (Görev 16): ayarlar (ses düzeyleri + sessiz). */
+export interface SaveV4 extends Omit<SaveV3, 'version'> {
+  version: 4;
+  settings: SaveSettings;
+}
+
+export type SaveData = SaveV4;
 
 type Json = Record<string, unknown>;
 
@@ -84,6 +98,8 @@ export const MIGRATIONS: ((d: Json) => Json)[] = [
   },
   // v2 → v3: yetenek ağacı boş (puanlar seviyeden hesaplanır, hepsi harcanmamış).
   (d) => ({ ...d, version: 3, skills: {} }),
+  // v3 → v4: varsayılan ayarlar.
+  (d) => ({ ...d, version: 4, settings: defaultSettings() }),
 ];
 
 export class SaveError extends Error {}
@@ -108,7 +124,7 @@ export function parseSave(raw: unknown): SaveData {
     cur = MIGRATIONS[v]!(cur);
     v++;
   }
-  return validateV3(cur);
+  return validateV4(cur);
 }
 
 function isObj(x: unknown): x is Json {
@@ -156,10 +172,22 @@ function plusField(x: Json): number {
   return p;
 }
 
-function validateV3(d: Json): SaveV3 {
-  if (d.version !== 3) throw new SaveError('sürüm 3 değil');
+function validateV4(d: Json): SaveV4 {
+  if (d.version !== 4) throw new SaveError('sürüm 4 değil');
   const base = validateCore(d);
-  return { ...base, version: 3, skills: validSkills(d.skills, base.heroLevel) };
+  return { ...base, version: 4, skills: validSkills(d.skills, base.heroLevel), settings: validSettings(d.settings) };
+}
+
+/** Ayarlar: ses düzeyleri 0..1, sessiz boolean; aksi → SaveError. */
+function validSettings(x: unknown): SaveSettings {
+  if (!isObj(x) || !isObj(x.audio)) throw new SaveError('ayarlar');
+  const a = x.audio;
+  const lvl = (k: keyof AudioSettings): number => {
+    const v = num(a, k, 0);
+    if (v > 1) throw new SaveError(`ses: ${k}`);
+    return v;
+  };
+  return { audio: { master: lvl('master'), music: lvl('music'), sfx: lvl('sfx'), muted: bool(a, 'muted') } };
 }
 
 /** Yetenek rank'ları: bilinmeyen kimlik / geçersiz rank / bütçe aşımı → SaveError. */

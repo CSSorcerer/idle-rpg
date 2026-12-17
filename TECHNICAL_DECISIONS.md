@@ -37,10 +37,10 @@ src/
   world/             Zone yükleyici, ortam kurulumu (instanced dekor)
   ui/                Preact bileşenleri: hud/, screens/, widgets/
   save/              SaveManager, IndexedDB adapter, şema sürümleri + migration
-  audio/             Howler sarmalayıcı (sfx/müzik kanalları)
+  audio/             Web Audio: prosedürel ses sentezi, olay → ses yönetmeni, müzik/sfx kanalları (TD-17)
   data/              items, enemies, zones, skills, economy tabloları (TS, tipli)
   debug/             FPS/draw-call paneli, hile menüsü (sadece dev)
-public/assets/       audio/ (modeller kodla üretildiği için model dosyası yok)
+public/assets/       (boş: modeller ve sesler kodla üretilir — TD-16, TD-17)
 tools/               yardımcı scriptler
 tests/               vitest birim testleri (özellikle sim/)
 ```
@@ -63,6 +63,7 @@ tests/               vitest birim testleri (özellikle sim/)
 - **TD-14 RNG.** Seed'li PRNG (mulberry32); ganimet ve kritikler test edilebilir.
 - **TD-15 Sayılar.** İlk sürümde `number` yeterli (2^53). Idle büyümesi aşarsa `break_infinity.js`'e geçiş için sim'de sayı işlemleri tek modülde toplanır.
 - **TD-16 Prosedürel varlıklar.** Modeller, iskeletler, animasyon klipleri, dokular ve efektler Three.js koduyla `src/procgen/` içinde üretilir (detay: ART_ASSETS.md). Karakter = kodla kurulmuş `Bone` hiyerarşisi + birleşik `SkinnedMesh`; animasyon = kodda tanımlı `AnimationClip`, `AnimationMixer` ile oynatılır. Üretim deterministik (seed) ve önbellekli. `CharacterView` kaynaktan bağımsız; gerekirse ileride GLB takılabilir.
+- **TD-17 Ses = doğrudan Web Audio + prosedürel sentez (Howler yok).** Sesler de modeller gibi kodla üretilir (TD-16): `audio/synth.ts` saf TS ile sfx (katmanlı dalga/gürültü + zarf + filtre) ve bölge ambiyans döngülerini (pad + bordun + rüzgâr + nabız; kuyruğu başa çapraz geçişle dikişsiz) Float32 örneklere sentezler; tarayıcıda ilk kullanımda (müzik: boşta önsentez) AudioBuffer'a kopyalanıp önbelleklenir. Build'de dosya üretilmez (indirme boyutu 0, bölge başına bellek ≈ 3.9 MB < 5 MB). **Howler kullanılmadı**, çünkü değeri dosya yükleme/codec seçimi/HTML5 Audio akışı/sprite — hiçbiri gerekmiyor (dosya yok, buffer'lar zaten bellekte); ihtiyaç duyulan kısım (kilit açma = ilk dokunuşta `AudioContext` + `resume`, kanal kazançları, döngü + çapraz geçiş `linearRampToValueAtTime`, gizliyken `suspend`) ~200 satır; ~10 KB gzip bağımlılık + soyutlama katmanı kazanılmaz. Android WebView (Capacitor, TD-11) Web Audio'yu destekler. Mimari: `AudioDirector` yalnız bus olaylarını dinler (sim'i okumaz) → `AudioBackend` arayüzü (test: sahte arka uç; tarayıcı: `WebAudioBackend`). Ses tanımları veri (`data/audio.ts`), ayarlar kayıtta (v4 `settings.audio`). Gerekirse ileride dosya tabanlı müzik aynı arayüzün arkasına takılabilir.
 
 ## 4. Bütçeler (orta segment Android hedefi)
 

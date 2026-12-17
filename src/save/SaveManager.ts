@@ -4,7 +4,7 @@
  */
 import { SAVE_RULES } from '../data/save';
 import type { Combat } from '../sim/Combat';
-import { parseSave, type SaveData } from './schema';
+import { defaultSettings, parseSave, type SaveData, type SaveSettings } from './schema';
 import { snapshot } from './serialize';
 import type { KvStore } from './storage';
 
@@ -24,6 +24,8 @@ export class SaveManager {
   lastSavedAt = 0;
   /** Kayıt kapalıyken (`?nosave` vb.) yazma yapılmaz. */
   enabled = true;
+  /** Combat dışı ayarların kaynağı (Görev 16: ses ayarları). */
+  settings: () => SaveSettings = defaultSettings;
 
   constructor(store: KvStore, now: () => number = () => Date.now()) {
     this.store = store;
@@ -48,7 +50,7 @@ export class SaveManager {
   /** Anlık kayıt. Döner: yazılan veri (kapalıysa null). */
   async saveNow(c: Combat | null = this.source): Promise<SaveData | null> {
     if (!this.enabled || !c) return null;
-    const data = snapshot(c, this.now());
+    const data = snapshot(c, this.now(), this.settings());
     await this.store.set(SAVE_RULES.key, JSON.stringify(data));
     this.lastSavedAt = data.savedAt;
     return data;

@@ -220,3 +220,7 @@
 .btn.icon.plus { min-width: 44px; min-height: 44px; font-size: 20px; }
 .btn.icon.plus small { font-size: 10px; }
 .badge.pts { background: #c9a25e; color: #1a1206; }
+
+/* Ses ayarları (Görev 16) */
+.range { width: 150px; height: 44px; accent-color: var(--accent); }
+.range:disabled { opacity: 0.4; }

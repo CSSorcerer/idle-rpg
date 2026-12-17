@@ -61,6 +61,31 @@ export interface ArenaDef {
     trees?: { count: number; ringMin: number; ringMax: number; height: number; radius: number; scaleMin: number; scaleMax: number; backBias: number; color: number };
     /** Yerden çıkan kök kavisleri (Görev 11). */
     roots?: { count: number; ringMin: number; ringMax: number; scaleMin: number; scaleMax: number; color: number };
+    /**
+     * Zindan duvarları (Görev 12), tek InstancedMesh: arka duvar (`back.z`, |x| ≤ `back.halfWidth`, ortada
+     * `back.door` genişliğinde kapı açıklığı) + yan sıralar (`rows`, ±x'te Z boyunca, iç yüz merkeze).
+     * Portre ekranda yatay görüş dar (~±3.5 m @ 17 m) → koridor hissi arka duvar + kapının ardındaki
+     * dar koridordan gelir. Doku taş örgüsü (`texture`, ≤512²) `tileMeters`'ta tekrar.
+     */
+    walls?: {
+      segment: number;
+      height: number;
+      thickness: number;
+      tileMeters: number;
+      color: number;
+      texture: GroundTextureDef;
+      back: { z: number; halfWidth: number; door: number };
+      rows: readonly { x: number; zMin: number; zMax: number }[];
+    };
+    /** Kemerler (Görev 12): kapı kemeri (açıklığa ölçeklenir) + arka duvar parçalarında kör kemerler. */
+    arches?: { width: number; height: number; color: number };
+    /** Tavandan (görünmez) asılı zincirler: |x| ∈ [xMin, xMax], z ∈ [zMin, zMax], üst uç `top` (m). */
+    chains?: { count: number; xMin: number; xMax: number; zMin: number; zMax: number; top: number; links: number; scaleMin: number; scaleMax: number; color: number };
+    /**
+     * Mum kümeleri (Görev 12): duvar dibinde |x| ∈ [xMin, xMax]. Alevler ayrı InstancedMesh (emissive,
+     * nokta ışığı yok — ışık bütçesi; sıcak vurgu ortam panelinden).
+     */
+    candles?: { count: number; xMin: number; xMax: number; zMin: number; zMax: number; color: number; flame: number; flameIntensity: number };
   };
   /**
    * Savaş düzeni: kahraman konumu ve düşman yuvaları (x, z). Yuva i = sim `combat:spawn.slot` (0 = öndeki,
@@ -217,8 +242,89 @@ export const ARENA_DARK_FOREST: ArenaDef = {
   camera: { ...CAMERA_RIG_DEFAULT, fov: 50 },
 };
 
+/**
+ * Unutulmuş Zindan (Görev 12, GAME_DESIGN §7): iki yanda taş duvarlı koridor, duvara yaslanan kemerler,
+ * asılı zincirler, mum kümeleri; sıcak turuncu sis, alçak tavan hissi için kısa sis mesafesi.
+ * Tek directional (meşale ışığı taklidi, sıcak) — ek nokta ışığı yok (TD-10 ışık bütçesi).
+ */
+export const ARENA_DUNGEON: ArenaDef = {
+  id: 'dungeon',
+  seed: 21,
+  background: 0x2e1a10,
+  fog: { near: 7, far: 25 },
+  ground: {
+    size: 64,
+    tileMeters: 2.6,
+    darkenRadius: 6,
+    texture: {
+      size: 512,
+      stones: 6,
+      groutWidth: 0.07,
+      stone: 0x5a5048,
+      stoneAlt: 0x4a423e,
+      grout: 0x16100c,
+      moss: 0x3c2c20,
+      mossAmount: 0.25,
+      bumpStrength: 2.4,
+    },
+  },
+  hemi: { sky: 0x9a7458, ground: 0x2a1810, intensity: 0.8 },
+  sun: {
+    color: 0xffbc80,
+    intensity: 2.3,
+    elevation: 58,
+    azimuth: 20,
+    shadowExtent: 5,
+    shadowBias: -0.0004,
+    shadowNormalBias: 0.02,
+  },
+  env: {
+    intensity: 0.5,
+    skyTop: 0x1a100c,
+    skyHorizon: 0x5a3420,
+    groundColor: 0x1a120c,
+    panels: [
+      { color: 0xffb070, intensity: 5, azimuth: 20, elevation: 58, size: 2.2 },
+      { color: 0xff8a3a, intensity: 4, azimuth: 95, elevation: 10, size: 1.6 },
+      { color: 0xff8a3a, intensity: 4, azimuth: 265, elevation: 10, size: 1.6 },
+    ],
+  },
+  props: {
+    walls: {
+      segment: 3,
+      height: 5.2,
+      thickness: 0.8,
+      tileMeters: 2.2,
+      color: 0x8a7c70,
+      texture: {
+        size: 256,
+        stones: 4,
+        groutWidth: 0.06,
+        stone: 0x6a6058,
+        stoneAlt: 0x585048,
+        grout: 0x1c1410,
+        moss: 0x3a3020,
+        mossAmount: 0.2,
+        bumpStrength: 2.8,
+      },
+      back: { z: -8.6, halfWidth: 7.5, door: 2.4 },
+      rows: [
+        { x: 1.5, zMin: -26, zMax: -9 },
+        { x: 7.5, zMin: -8.6, zMax: 6.4 },
+      ],
+    },
+    arches: { width: 2.2, height: 3, color: 0x5e5650 },
+    chains: { count: 8, xMin: 1.6, xMax: 4.2, zMin: -8, zMax: -6.6, top: 5.6, links: 18, scaleMin: 0.8, scaleMax: 1.25, color: 0x3a3634 },
+    candles: { count: 14, xMin: 0.4, xMax: 3.8, zMin: -8.1, zMax: -7.3, color: 0xe8dcc0, flame: 0xff9a30, flameIntensity: 2.4 },
+    rocks: { count: 10, ringMin: 6.5, ringMax: 12, scaleMin: 0.2, scaleMax: 0.55, color: 0x4e4640 },
+  },
+  layout: BATTLE_LAYOUT,
+  camera: CAMERA_RIG_DEFAULT,
+};
+
 /** Arena kaydı: bölge `arena` kimliği → tanım. */
 export const ARENAS: Record<ArenaId, ArenaDef> = {
   graveyard: ARENA_GRAVEYARD,
   dark_forest: ARENA_DARK_FOREST,
+  dungeon: ARENA_DUNGEON,
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DirectionalLight, Fog, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, Vector3 } from 'three';
-import { ARENA_DARK_FOREST, ARENA_GRAVEYARD, ARENAS } from '../../src/data/arenas';
+import { ARENA_DARK_FOREST, ARENA_DUNGEON, ARENA_GRAVEYARD, ARENAS } from '../../src/data/arenas';
 import { Arena } from '../../src/world/Arena';
 import { buildEnvScene } from '../../src/procgen/env/envMap';
 
@@ -124,5 +124,82 @@ describe('Arena geçişi (Görev 11)', () => {
       expect(a.ground.texture.size).toBeLessThanOrEqual(512);
       expect(a.camera.fov).toBeGreaterThan(20);
     }
+  });
+});
+
+describe('Zindan arenası (Görev 12)', () => {
+  const names = ['arches', 'candles', 'chains', 'flames', 'rocks', 'walls'];
+
+  it('orman → zindan: eski dekor dispose, zindan dekoru kurulur, geri dönüşte duvar dokusu GPU kopyası bırakılır', () => {
+    const arena = new Arena(ARENA_DARK_FOREST);
+    const disposed = new Set<unknown>();
+    const watch = (o: { addEventListener(t: 'dispose', f: () => void): void }) => o.addEventListener('dispose', () => disposed.add(o));
+    const old = arena.props.flatMap((m) => [m.geometry, m.material as MeshStandardMaterial]);
+    old.forEach(watch);
+    expect(arena.load(ARENA_DUNGEON)).toBe(true);
+    for (const o of old) expect(disposed.has(o)).toBe(true);
+    expect(arena.props.map((m) => m.name).sort()).toEqual(names);
+    expect((arena.scene.fog as Fog).color.getHex()).toBe(ARENA_DUNGEON.background);
+    const dirs: DirectionalLight[] = [];
+    arena.scene.traverse((o) => o instanceof DirectionalLight && dirs.push(o));
+    expect(dirs).toHaveLength(1); // nokta ışığı eklenmez (ışık bütçesi)
+    const walls = arena.props.find((m) => m.name === 'walls')!;
+    const wmat = walls.material as MeshStandardMaterial;
+    expect((wmat.map!.image as { width: number }).width).toBeLessThanOrEqual(512);
+    watch(wmat.map!);
+    watch(wmat.normalMap!);
+    expect(arena.load(ARENA_GRAVEYARD)).toBe(true);
+    expect(disposed.has(wmat.map)).toBe(true);
+    expect(disposed.has(wmat.normalMap)).toBe(true);
+    arena.dispose();
+  });
+
+  it('dekor instanced, savaş alanı dışında, üçgen bütçesi; alevler emissive ve mumlarla aynı yerde', () => {
+    const arena = new Arena(ARENA_DUNGEON);
+    const m = new Matrix4();
+    const m2 = new Matrix4();
+    const p = new Vector3();
+    for (const im of arena.props) {
+      expect(im).toBeInstanceOf(InstancedMesh);
+      expect(im.count).toBeGreaterThan(0);
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, m);
+        p.setFromMatrixPosition(m);
+        expect(Math.hypot(p.x, p.z)).toBeGreaterThan(ARENA_DUNGEON.ground.darkenRadius);
+        // Kahraman/düşman yuvalarına (|x| ≤ 2.4) girmez.
+        expect(Math.abs(p.x) > 3 || p.z < -6 || p.z > 6).toBe(true);
+      }
+      const tris = im.geometry.attributes.position!.count / 3;
+      expect(tris).toBeLessThan(1500);
+    }
+    const candles = arena.props.find((x) => x.name === 'candles')!;
+    const flames = arena.props.find((x) => x.name === 'flames')!;
+    expect(flames.count).toBe(candles.count);
+    for (let i = 0; i < candles.count; i++) {
+      candles.getMatrixAt(i, m);
+      flames.getMatrixAt(i, m2);
+      expect(m2.equals(m)).toBe(true);
+    }
+    const fm = flames.material as MeshStandardMaterial;
+    expect(fm.emissiveIntensity).toBeGreaterThan(1);
+    expect(fm.emissive.getHex()).toBe(ARENA_DUNGEON.props.candles!.flame);
+    // Arka duvarda kapı açıklığı boş (koridor derinliği görünür); kapı kemeri ortada.
+    const walls = arena.props.find((x) => x.name === 'walls')!;
+    const w = ARENA_DUNGEON.props.walls!;
+    let back = 0;
+    for (let i = 0; i < walls.count; i++) {
+      walls.getMatrixAt(i, m);
+      p.setFromMatrixPosition(m);
+      if (Math.abs(p.z - (w.back.z - w.thickness / 2)) < 1e-6) {
+        back++;
+        expect(Math.abs(p.x) - w.segment / 2).toBeGreaterThanOrEqual(w.back.door / 2 - 1e-6);
+      }
+    }
+    expect(back).toBeGreaterThanOrEqual(2);
+    const arches = arena.props.find((x) => x.name === 'arches')!;
+    arches.getMatrixAt(0, m);
+    p.setFromMatrixPosition(m);
+    expect(p.x).toBe(0);
+    arena.dispose();
   });
 });

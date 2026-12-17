@@ -1,6 +1,6 @@
 /**
  * Arena ortamı: prosedürel zemin, hemisfer + tek directional ışık, odağa sıkı oturan gölge kamerası,
- * sis, dekor (instanced kaya/sütun/ağaç/kök) ve PMREM ortam haritası. Karakterler bu sahneye dışarıdan
+ * sis, dekor (instanced kaya/sütun/ağaç/kök/duvar/kemer/zincir/mum) ve PMREM ortam haritası. Karakterler bu sahneye dışarıdan
  * eklenir. `load(def)` bölge geçişinde ortamı değiştirir (eskiler dispose, Görev 11).
  */
 import {
@@ -184,7 +184,11 @@ export class Arena {
     this.ground.geometry.dispose();
     for (const m of this.props) {
       m.geometry.dispose();
-      (m.material as MeshStandardMaterial).dispose();
+      const pm = m.material as MeshStandardMaterial;
+      // Dekor dokuları (zindan duvarı) da zemin önbelleğinden: yalnızca GPU kopyası bırakılır.
+      pm.map?.dispose();
+      pm.normalMap?.dispose();
+      pm.dispose();
       m.dispose();
     }
     this.envRoot.clear();

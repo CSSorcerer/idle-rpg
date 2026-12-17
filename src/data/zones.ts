@@ -5,9 +5,9 @@
  */
 import type { EnemyId } from './enemies';
 
-export type ZoneId = 'ash_village' | 'dark_forest';
+export type ZoneId = 'ash_village' | 'dark_forest' | 'forgotten_dungeon';
 /** `data/arenas.ts` `ARENAS` anahtarı (render eşler; sim yalnızca kimliği taşır). */
-export type ArenaId = 'graveyard' | 'dark_forest';
+export type ArenaId = 'graveyard' | 'dark_forest' | 'dungeon';
 
 export interface ZoneBossDef {
   /** Boss için kullanılan düşman türü (gerçek boss modelleri Görev 13 — şimdilik ölçekli/renk varyantı). */
@@ -70,6 +70,23 @@ export const ZONES: readonly ZoneDef[] = [
     },
     arena: 'dark_forest',
     scale: { hp: 1.1, atk: 1.05, def: 1 },
+  },
+  {
+    id: 'forgotten_dungeon',
+    name: 'Unutulmuş Zindan',
+    firstStage: 21,
+    lastStage: 30,
+    roster: ['skeleton_warrior', 'skeleton_warrior', 'grave_soldier', 'dire_wolf'],
+    boss: {
+      enemy: 'skeleton_warrior',
+      name: 'Kemik Lordu',
+      hpMult: 10,
+      atkMult: 1.8,
+      defMult: 1.4,
+      view: { scale: 1.6, tint: 0xf0d8b8 },
+    },
+    arena: 'dungeon',
+    scale: { hp: 1.2, atk: 1.1, def: 1.05 },
   },
 ];
 

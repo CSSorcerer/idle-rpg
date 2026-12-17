@@ -43,3 +43,42 @@ export const REAL_PRICE_LABEL: Record<RealProductId, string> = {
   membership: '₺49,99',
   starter: '₺29,99',
 };
+
+/**
+ * Mağaza (Play Billing) ürün kimlikleri — **YER TUTUCU** (Görev 20). Play Console'da ürünler oluşturulunca
+ * buradaki kimlikler o kimliklerle değiştirilir (kullanıcı gerektirir; PROJECT_STATE "Yayın için yapılacaklar").
+ * `membership` = abonelik (subs, aylık temel plan), `starter` = tek seferlik, tüketilmeyen (inapp, onaylanır).
+ */
+export const STORE_PRODUCTS: Record<RealProductId, { storeId: string; type: 'subs' | 'inapp' }> = {
+  membership: { storeId: 'placeholder_membership_monthly', type: 'subs' },
+  starter: { storeId: 'placeholder_starter_pack', type: 'inapp' },
+};
+
+/**
+ * AdMob — yalnızca Google'ın herkese açık **TEST** kimlikleri (gerçek gelir yok). Gerçek uygulama kimliği
+ * `android/app/src/main/res/values/strings.xml` `admob_app_id` ve buradaki birim kimliği kullanıcı tarafından
+ * değiştirilir. `isTesting` true kalırken gerçek birim kimliği bile test reklamı ister.
+ */
+export const ADMOB_CONFIG = {
+  appId: 'ca-app-pub-3940256099942544~3347511713',
+  rewardedUnitId: 'ca-app-pub-3940256099942544/5224354917',
+  isTesting: true,
+} as const;
+
+/** Yerel sağlayıcı kuralları (Görev 20). */
+export const STORE_RULES = {
+  /** Reklam yükleme / gösterim zaman aşımı (ms) → `timeout`. */
+  adLoadTimeoutMs: 15_000,
+  adShowTimeoutMs: 120_000,
+  /** Eklenti başlatma zaman aşımı (ms) → "kullanılamaz". */
+  initTimeoutMs: 10_000,
+  /** Kayıtta tutulan teslim edilmiş sipariş anahtarı sayısı (en yeniler). */
+  maxOrders: 64,
+  /**
+   * Mağaza "abonelik etkin" dediğinde yerel bitiş en az bu kadar ileri alınır (Play istemcide bitiş tarihi
+   * vermez; her açılışta / dönüşte yeniden okunur).
+   */
+  storeActiveGraceMs: 2 * DAY,
+  /** Gizlilik politikası adresi — YER TUTUCU (boşsa bağlantı "yakında" gösterir; kullanıcı gerektirir). */
+  privacyPolicyUrl: '',
+} as const;

@@ -4,4 +4,6 @@
     <string name="title_activity_main">Dark Idle RPG</string>
     <string name="package_name">com.darkidle.rpg</string>
     <string name="custom_url_scheme">com.darkidle.rpg</string>
+    <!-- TEST AdMob uygulama kimliği (Google örnek kimliği) — yayın öncesi değiştir; src/data/shop.ts ADMOB_CONFIG ile aynı. -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
 </resources>

@@ -9,6 +9,12 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- AdMob uygulama kimliği (Görev 20): şimdilik Google'ın herkese açık TEST kimliği (strings.xml admob_app_id).
+             Yayın öncesi gerçek AdMob uygulama kimliğiyle değiştirilmeli. Eksikse SDK açılışta çöker. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="@string/admob_app_id" />
+
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"

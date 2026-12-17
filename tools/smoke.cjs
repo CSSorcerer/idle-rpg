@@ -521,14 +521,67 @@ const outDir = process.argv[3] ?? '.';
     return { stopped, resumed: { running: g.loop.isRunning, frames: frames() - f1 } };
   });
   results.platform = { auto, safe, back, cap, bg };
+
+  // Görev 20: web'de mock sağlayıcılar hazır + TEST MODU; Ayarlar'da gizlilik bölümü (politika adresi yer tutucu →
+  // devre dışı "yakında"); sağlayıcı "kullanılamaz" durumunda gerçek para / reklam düğmeleri devre dışı.
+  await zonePage.click('button[data-tab="settings"]');
+  await zonePage.waitForSelector('#settings-privacy', { timeout: 3000 });
+  await zonePage.$eval('#settings-privacy', (el) => el.scrollIntoView());
+  await zonePage.waitForTimeout(150);
+  await zonePage.screenshot({ path: `${outDir}/smoke-privacy.png` });
+  const privacy = await zonePage.evaluate(() => {
+    const l = document.querySelector('#privacy-link');
+    const r = l.getBoundingClientRect();
+    return { text: l.textContent, disabled: l.disabled === true, h: r.height, options: !!document.querySelector('#privacy-options'), scrollW: document.documentElement.scrollWidth };
+  });
+  await zonePage.click('button[data-tab="shop"]');
+  await zonePage.waitForSelector('.shop-screen', { timeout: 3000 });
+  const storeWeb = await zonePage.evaluate(() => ({
+    status: window.__game.ui.storeStatus.value,
+    test: document.querySelector('#shop-test')?.textContent ?? '',
+    realDisabled: [...document.querySelectorAll('.shop-card.real [data-act="buy"]')].map((b) => b.disabled),
+    unavailable: !!document.querySelector('#store-unavailable'),
+  }));
+  await zonePage.evaluate(() => (window.__game.ui.storeStatus.value = { purchases: 'unavailable', ads: 'unavailable', privacyOptions: false }));
+  await zonePage.waitForTimeout(150);
+  await zonePage.$eval('#store-unavailable', (el) => el.scrollIntoView());
+  await zonePage.screenshot({ path: `${outDir}/smoke-store-unavailable.png` });
+  const storeOff = await zonePage.evaluate(() => ({
+    realDisabled: [...document.querySelectorAll('.shop-card.real [data-act="buy"]')].map((b) => b.disabled),
+    realText: [...document.querySelectorAll('.shop-card.real [data-act="buy"]')].map((b) => b.textContent),
+    adDisabled: document.querySelector('#ad-diamonds').disabled,
+    adText: document.querySelector('#ad-left').textContent,
+    unavailable: document.querySelector('#store-unavailable')?.textContent ?? '',
+    scrollW: document.documentElement.scrollWidth,
+  }));
+  // Devre dışı düğmeye tıklama onay penceresi açmaz.
+  await zonePage.click('.shop-card[data-product="starter"] [data-act="buy"]', { force: true, timeout: 2000 }).catch(() => {});
+  const confirmOpened = !!(await zonePage.$('#shop-confirm'));
+  await zonePage.evaluate(() => (window.__game.ui.storeStatus.value = { purchases: 'ready', ads: 'ready', privacyOptions: false }));
+  results.store = { privacy, storeWeb, storeOff, confirmOpened, busy: await zonePage.evaluate(() => window.__game.ui.shopBusy.value) };
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
   const au = results.audio;
   const ec = results.economy;
   const pf = results.platform;
+  const st = results.store;
   const ok =
     errors.length === 0 &&
+    st.privacy.disabled &&
+    st.privacy.h >= 44 &&
+    st.privacy.scrollW <= 412 &&
+    !st.privacy.options &&
+    st.storeWeb.status.purchases === 'ready' &&
+    st.storeWeb.status.ads === 'ready' &&
+    st.storeWeb.test.includes('TEST') &&
+    !st.storeWeb.unavailable &&
+    st.storeOff.realDisabled.every(Boolean) &&
+    st.storeOff.adDisabled &&
+    st.storeOff.unavailable.length > 0 &&
+    st.storeOff.scrollW <= 412 &&
+    !st.confirmOpened &&
+    st.busy === null &&
     pf.auto.start.measuring === true &&
     pf.auto.choice === 'auto' &&
     ['low', 'medium', 'high'].includes(pf.auto.autoLevel) &&

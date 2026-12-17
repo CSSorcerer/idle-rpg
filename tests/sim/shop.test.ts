@@ -216,7 +216,15 @@ describe('mağaza: mock gerçek para', () => {
     const p = new MockPurchaseProvider(wait, 700);
     const a = new MockAdProvider(wait, 1200);
     expect(p.testMode && a.testMode).toBe(true);
-    expect(await p.purchase('starter')).toEqual({ ok: true, productId: 'starter', receipt: 'mock-starter-1' });
+    expect(await p.purchase('starter')).toEqual({
+      ok: true,
+      productId: 'starter',
+      receipt: 'mock-starter-1',
+      purchase: { productId: 'starter', orderKey: 'mock-starter-1', state: 'purchased', acknowledged: true },
+    });
+    expect(p.status).toBe('ready');
+    expect(await p.restore()).toEqual([]);
+    expect(await p.membership()).toBeNull();
     expect(await a.show('diamonds')).toEqual({ ok: true, placement: 'diamonds' });
     expect(waits).toEqual([700, 1200]);
   });
@@ -248,9 +256,9 @@ describe('mağaza: reklam ödülü', () => {
   });
 });
 
-describe('kayıt v6', () => {
+describe('kayıt v6/v7', () => {
   it('mağaza gidip gelir; ek yuva envantere uygulanır', async () => {
-    expect(SAVE_VERSION).toBe(6);
+    expect(SAVE_VERSION).toBe(7);
     expect(MIGRATIONS.length).toBe(SAVE_VERSION);
     const c = new Combat({ seed: 4, loot: false });
     const shop = new Shop();
@@ -261,6 +269,7 @@ describe('kayıt v6', () => {
     shop.grantMembership(noon(D0), d.econ);
     shop.grantStarter(d);
     shop.useAd('diamonds', noon(D0), d.econ);
+    shop.recordOrder('GPA.1234');
     const s = snapshot(c, 5, undefined, d.econ.toJSON(), shop.toJSON());
     const back = parseSave(JSON.stringify(s));
     expect(back.shop).toEqual(shop.toJSON());
@@ -275,12 +284,12 @@ describe('kayıt v6', () => {
     expect(c3.inventory.capacity).toBe(c2.inventory.capacity);
   });
 
-  it('v5 → v6 migration: boş mağaza', () => {
+  it('v5 → v7 migration: boş mağaza (siparişler boş)', () => {
     const s = snapshot(new Combat({ seed: 2, loot: false }), 5) as unknown as Record<string, unknown>;
     const v5 = { ...s, version: 5 } as Record<string, unknown>;
     delete v5.shop;
     const m = parseSave(JSON.stringify(v5));
-    expect(m.version).toBe(6);
+    expect(m.version).toBe(7);
     expect(m.shop).toEqual(defaultShop());
     expect(parseSave({ seed: 3, stage: 2, gold: 10 }).shop).toEqual(defaultShop());
   });

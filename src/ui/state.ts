@@ -2,6 +2,7 @@
  * UI durumu (Görev 7, TD-04): @preact/signals sinyalleri + bus → sinyal köprüsü.
  * UI sim'e yazmaz; okuma bus olaylarından ve salt-okunur `UiSource` görünümünden, yazma `UiCommands` üzerinden.
  */
+import type { AdFail, ProviderStatus, PurchaseFail } from '../platform/purchases';
 import { batch, signal, type Signal } from '@preact/signals';
 import { RARITIES, RARITY_DEFS, type SlotId } from '../data/items';
 import { ECONOMY_TEXT, SHOP_TEXT, UI_RULES, ZONE_TEXT } from '../data/ui';
@@ -192,6 +193,8 @@ export interface UiState {
   shopPending: Signal<number>;
   shopConfirm: Signal<ShopProductId | null>;
   shopBusy: Signal<string | null>;
+  /** Satın alma / reklam sağlayıcı durumu (Görev 20): `ready` değilse ilgili düğmeler devre dışı. */
+  storeStatus: Signal<{ purchases: ProviderStatus; ads: ProviderStatus; privacyOptions: boolean }>;
   /** Grafik (Görev 19): kullanıcı seçimi, otomatik ölçüm sonucu, ölçüm sürüyor mu, kare sınırı. */
   graphics: Signal<GraphicsView>;
   /** Çıkış onayı (Android geri tuşu, en üst katmanda). */
@@ -247,6 +250,7 @@ export function createUiState(quality: QualityLevel = 'medium', audio: AudioSett
     shopPending: signal(0),
     shopConfirm: signal(null),
     shopBusy: signal(null),
+    storeStatus: signal({ purchases: 'ready', ads: 'ready', privacyOptions: false }),
     graphics: signal({ choice: 'auto', autoLevel: null, measuring: false, fpsCap: 60 }),
     exitConfirm: signal(false),
   };
@@ -509,9 +513,9 @@ export function pushToast(state: UiState, toast: Toast): void {
 export interface ShopCommands {
   buy(id: DiamondProductId): BuyResult;
   /** Mock satın alma → hak teslimi. Zaten alınmışsa / meşgulse sağlayıcı çağrılmaz. */
-  buyReal(id: RealProductId): Promise<GrantResult>;
+  buyReal(id: RealProductId): Promise<GrantResult | { ok: false; reason: PurchaseFail | 'pending' }>;
   /** Ödüllü reklam → hak tüket + ödül (`offlineDouble`: son çevrimdışı ödülü bir kez daha uygula). */
-  watchAd(kind: AdRewardId): Promise<GrantResult>;
+  watchAd(kind: AdRewardId): Promise<GrantResult | { ok: false; reason: AdFail }>;
   claimMember(): GrantResult;
 }
 
@@ -521,6 +525,10 @@ export interface ShopSource {
   /** Sağlayıcılar test modunda mı (UI etiketi). */
   readonly testMode: boolean;
   now(): number;
+  /** Gizlilik politikası adresi (boş = henüz yok, yer tutucu). */
+  readonly privacyUrl?: string;
+  /** Reklam gizlilik seçenekleri formu (UMP, yalnız yerel). */
+  privacyOptions?(): void;
 }
 
 /** Bekleyen onay penceresi (ürün kimliği) / meşgul ürün. */

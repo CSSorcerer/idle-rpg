@@ -314,7 +314,7 @@ function InventoryScreen(ctx: Ctx) {
   );
 }
 
-function SettingsScreen({ s, cmd }: Ctx) {
+function SettingsScreen({ s, cmd, shop }: Ctx) {
   return (
     <div class="sheet settings-screen">
       <div class="sheet-head">
@@ -338,6 +338,33 @@ function SettingsScreen({ s, cmd }: Ctx) {
         >
           {s.autoEquip.value ? 'Açık' : 'Kapalı'}
         </button>
+      </div>
+      <PrivacySettingsView s={s} shop={shop} />
+    </div>
+  );
+}
+
+/** Gizlilik (Görev 20): politika bağlantısı (adres yer tutucu → "yakında") + yerelde UMP gizlilik seçenekleri. */
+function PrivacySettingsView({ s, shop }: Pick<Ctx, 's' | 'shop'>) {
+  const T = SHOP_TEXT;
+  return (
+    <div id="settings-privacy" class="setting setting-col">
+      <span>{T.privacyTitle}</span>
+      <div class="privacy-row">
+        {shop.privacyUrl ? (
+          <a id="privacy-link" class="btn" href={shop.privacyUrl} target="_blank" rel="noopener noreferrer">
+            {T.privacyPolicy}
+          </a>
+        ) : (
+          <button id="privacy-link" class="btn" disabled>
+            {T.privacySoon}
+          </button>
+        )}
+        {s.storeStatus.value.privacyOptions && shop.privacyOptions ? (
+          <button id="privacy-options" class="btn" onClick={() => shop.privacyOptions?.()}>
+            {T.privacyOptions}
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -707,6 +734,9 @@ function ShopScreen({ s, src, scmd, shop }: Ctx) {
   const now = shop.now();
   const sh = shop.shop;
   const busy = s.shopBusy.value;
+  const st = s.storeStatus.value;
+  const payOk = st.purchases === 'ready';
+  const adOk = st.ads === 'ready';
   const mem = sh.memberStatus(now);
   const ad = sh.adStatus(now);
   const base = src.inventory.capacity - sh.inventoryBonus;
@@ -752,6 +782,11 @@ function ShopScreen({ s, src, scmd, shop }: Ctx) {
           );
         })}
         <div class="shop-sec">{T.realSection}</div>
+        {st.purchases === 'unavailable' ? (
+          <div id="store-unavailable" class="shop-desc muted">
+            {T.storeUnavailable}
+          </div>
+        ) : null}
         {mem.active ? (
           <div id="member-status" class="member-status">
             <span>{T.memberActive(mem.daysLeft)}</span>
@@ -771,8 +806,8 @@ function ShopScreen({ s, src, scmd, shop }: Ctx) {
                 </div>
                 <div class="shop-desc muted">{productDesc(id, sh.inventoryBonus, base)}</div>
               </div>
-              <button class="btn shop-btn primary" data-act="buy" disabled={owned || busy !== null} onClick={() => (s.shopConfirm.value = id)}>
-                {owned ? T.owned : busy === id ? T.busy : id === 'membership' && mem.active ? `${T.extend} · ${REAL_PRICE_LABEL[id]}` : T.mockPrice(REAL_PRICE_LABEL[id])}
+              <button class="btn shop-btn primary" data-act="buy" disabled={owned || busy !== null || !payOk} onClick={() => (s.shopConfirm.value = id)}>
+                {owned ? T.owned : busy === id ? T.busy : !payOk ? (st.purchases === 'loading' ? T.loading : T.unavailable) : !shop.testMode ? REAL_PRICE_LABEL[id] : id === 'membership' && mem.active ? `${T.extend} · ${REAL_PRICE_LABEL[id]}` : T.mockPrice(REAL_PRICE_LABEL[id])}
               </button>
             </div>
           );
@@ -785,10 +820,10 @@ function ShopScreen({ s, src, scmd, shop }: Ctx) {
               {shop.testMode ? <span class="test-tag">TEST</span> : null}
             </div>
             <div id="ad-left" class="shop-desc muted">
-              {ad.rollback ? ECONOMY_TEXT.rollback : ad.left > 0 ? T.adLeft(ad.left, SHOP_RULES.ads.dailyLimit) : T.adNone}
+              {!adOk ? (st.ads === 'loading' ? T.loading : T.adUnavailable) : ad.rollback ? ECONOMY_TEXT.rollback : ad.left > 0 ? T.adLeft(ad.left, SHOP_RULES.ads.dailyLimit) : T.adNone}
             </div>
           </div>
-          <button id="ad-diamonds" class="btn shop-btn" disabled={ad.left <= 0 || busy !== null} onClick={() => void scmd.watchAd('diamonds')}>
+          <button id="ad-diamonds" class="btn shop-btn" disabled={ad.left <= 0 || busy !== null || !adOk} onClick={() => void scmd.watchAd('diamonds')}>
             {busy === 'ad:diamonds' ? T.busy : '▶'}
           </button>
         </div>
@@ -819,7 +854,7 @@ function ShopConfirm({ s, scmd, shop }: Ctx) {
         <div class="modal-sub">
           <b>{T.products[id].name}</b>
         </div>
-        <div class="modal-sub muted">{isReal(id) ? T.confirmReal(REAL_PRICE_LABEL[id]) : T.confirmDiamonds(shop.shop.price(id))}</div>
+        <div class="modal-sub muted">{isReal(id) ? (shop.testMode ? T.confirmReal(REAL_PRICE_LABEL[id]) : T.confirmStore) : T.confirmDiamonds(shop.shop.price(id))}</div>
         {isReal(id) && shop.testMode ? <div class="test-banner">{T.testMode}</div> : null}
         <div class="modal-actions">
           <button id="shop-cancel" class="btn wide" onClick={close}>
@@ -900,7 +935,7 @@ function OfflineModal({ s, scmd, shop }: Ctx) {
           <div id="offline-doubled" class="modal-sub doubled">
             {SHOP_TEXT.doubled}
           </div>
-        ) : ad.left > 0 ? (
+        ) : ad.left > 0 && s.storeStatus.value.ads === 'ready' ? (
           <button id="offline-ad" class="btn wide ad-btn" disabled={busy !== null} onClick={() => void scmd.watchAd('offlineDouble')}>
             {busy === 'ad:offlineDouble' ? SHOP_TEXT.busy : SHOP_TEXT.adDouble(ad.left)}
             {shop.testMode ? <span class="test-tag">TEST</span> : null}

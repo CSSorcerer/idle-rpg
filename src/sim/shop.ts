@@ -6,7 +6,7 @@
  * Ödeme/reklam gösterimi burada değil: `platform/purchases.ts` sağlayıcısı başarılı dönünce `grant*` çağrılır.
  * Gün sınırı ve saat geri alma koruması Görev 17 `dayOf` mantığıyla aynı: yalnızca ileri gün dönümünde yenilenir.
  */
-import { SHOP_RULES, type AdRewardId, type DiamondProductId } from '../data/shop';
+import { SHOP_RULES, STORE_RULES, type AdRewardId, type DiamondProductId, type RealProductId } from '../data/shop';
 import { OFFLINE_RULES } from '../data/save';
 import { dayOf, type Economy, type Granted } from './economy';
 import type { Inventory } from './inventory';
@@ -28,6 +28,8 @@ export interface ShopState {
   adsUsed: number;
   /** Üyelik günlük elmasının son alındığı gün (−1 = hiç). */
   memberClaimDay: number;
+  /** Hakkı teslim edilmiş mağaza sipariş anahtarları (Görev 20, v7; tekrar teslim koruması, en yeniler sonda). */
+  orders: string[];
 }
 
 export const defaultShop = (): ShopState => ({
@@ -38,6 +40,7 @@ export const defaultShop = (): ShopState => ({
   adsDate: -1,
   adsUsed: 0,
   memberClaimDay: -1,
+  orders: [],
 });
 
 const CHEST_WEIGHTS = rarityWeightsFrom(SHOP_RULES.chest.minRarity, SHOP_RULES.chest.weightMult);
@@ -51,7 +54,7 @@ export interface ShopDeps {
   goldUnit: number;
 }
 
-export type ShopFail = 'diamonds' | 'max' | 'owned' | 'inactive' | 'claimed' | 'rollback' | 'limit';
+export type ShopFail = 'diamonds' | 'max' | 'owned' | 'inactive' | 'claimed' | 'rollback' | 'limit' | 'duplicate';
 export type BuyResult =
   | { ok: true; id: DiamondProductId; items: Item[]; outcomes: DropOutcome[] }
   | { ok: false; reason: ShopFail };
@@ -82,6 +85,7 @@ export class Shop {
   adsDate = -1;
   adsUsed = 0;
   memberClaimDay = -1;
+  orders: string[] = [];
   emit: SimEmit;
 
   constructor(state: ShopState = defaultShop(), emit: SimEmit = () => {}) {
@@ -97,6 +101,7 @@ export class Shop {
     this.adsDate = s.adsDate;
     this.adsUsed = s.adsUsed;
     this.memberClaimDay = s.memberClaimDay;
+    this.orders = [...s.orders];
   }
 
   toJSON(): ShopState {
@@ -108,6 +113,7 @@ export class Shop {
       adsDate: this.adsDate,
       adsUsed: this.adsUsed,
       memberClaimDay: this.memberClaimDay,
+      orders: [...this.orders],
     };
   }
 
@@ -200,6 +206,49 @@ export class Shop {
     const r = this.claimMemberDaily(now, econ, 'membership');
     const granted = r.ok ? r.granted : { gold: 0, stones: 0, diamonds: 0 };
     return { ok: true, granted, items: [] };
+  }
+
+  // ---- Mağaza siparişi teslimi (Görev 20) ----
+
+  /** Bu sipariş anahtarının hakkı daha önce teslim edildi mi. */
+  hasOrder(key: string): boolean {
+    return this.orders.includes(key);
+  }
+
+  /**
+   * Ödeme sonrası hak teslimi, sipariş anahtarıyla **tek sefer**: aynı anahtar ikinci kez gelirse (restore,
+   * yarım kalan onay, yeniden başlatma) hiçbir şey verilmez → `duplicate`. Anahtar yalnız başarılı teslimde
+   * kaydedilir; liste `STORE_RULES.maxOrders` en yeniyle sınırlı.
+   */
+  deliver(productId: RealProductId, orderKey: string, now: number, d: ShopDeps): GrantResult {
+    if (orderKey && this.hasOrder(orderKey)) return { ok: false, reason: 'duplicate' };
+    const r = productId === 'membership' ? this.grantMembership(now, d.econ) : this.grantStarter(d);
+    if (r.ok && orderKey) this.recordOrder(orderKey);
+    return r;
+  }
+
+  /** Teslim edilmiş sayılır (ör. başlangıç paketi zaten alınmış — tekrar sorulmasın). */
+  recordOrder(key: string): void {
+    if (this.hasOrder(key)) return;
+    this.orders.push(key);
+    if (this.orders.length > STORE_RULES.maxOrders) this.orders.splice(0, this.orders.length - STORE_RULES.maxOrders);
+    this.changed();
+  }
+
+  /**
+   * Mağazanın bildirdiği abonelik durumu (okunabiliyorsa cihaz saatinin yerine geçer):
+   * - etkin: bitiş = mağaza bitişi, yoksa en az `now + storeActiveGraceMs` (yerel süre daha uzunsa korunur);
+   * - etkin değil (iptal/iade/süresi doldu): yerel bitiş `now`'a çekilir (cihaz saati ileri/geri etkisizleşir).
+   * `null` (okunamadı: çevrimdışı, eklenti yok) → yerel süre aynen kalır.
+   */
+  syncMembership(now: number, store: { active: boolean; expiresAt?: number } | null): boolean {
+    if (!store) return false;
+    const prev = this.membershipUntil;
+    if (store.active) {
+      this.membershipUntil = store.expiresAt !== undefined && store.expiresAt > now ? store.expiresAt : Math.max(this.membershipUntil, now + STORE_RULES.storeActiveGraceMs);
+    } else if (this.membershipUntil > now) this.membershipUntil = now;
+    if (this.membershipUntil !== prev) this.changed();
+    return this.membershipUntil !== prev;
   }
 
   /** Üyelik günlük elmasını al (gün başına bir kez; geri saatte koruma). */

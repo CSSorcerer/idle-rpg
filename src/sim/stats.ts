@@ -3,6 +3,7 @@ import {
   ENEMY_UNITS,
   HERO_BASE,
   HERO_PER_LEVEL,
+  STAGE_RAMP,
   STAGE_SCALING,
   type CombatStats,
 } from '../data/combat';
@@ -37,16 +38,24 @@ export function heroStats(level = 1, gear: Iterable<Item | null | undefined> = [
   return s;
 }
 
+/** Erken rampa çarpanı (Görev 21): aşama 1'de `start`, `stages`. aşamada ve sonrasında 1. */
+export function stageRamp(stage: number): number {
+  const { stages, start } = STAGE_RAMP;
+  if (stage >= stages || stages <= 1) return 1;
+  return start + ((1 - start) * (Math.max(1, stage) - 1)) / (stages - 1);
+}
+
 /**
- * Düşman statları: taban × aşama büyümesi × aşamanın bölge çarpanı (× bölge boss çarpanları).
+ * Düşman statları: taban × aşama büyümesi × erken rampa (HP/ATK) × aşamanın bölge çarpanı (× bölge boss çarpanları).
  * HP/ATK/DEF tamsayıya yuvarlanır.
  */
 export function enemyStats(id: EnemyId, stage: number, boss = false): CombatStats {
   const b = ENEMY_UNITS[id].stats;
   const n = Math.max(0, stage - 1);
   const z = zoneForStage(stage);
-  const hpM = z.scale.hp * (boss ? z.boss.hpMult : 1);
-  const atkM = z.scale.atk * (boss ? z.boss.atkMult : 1);
+  const ramp = stageRamp(stage);
+  const hpM = z.scale.hp * ramp * (boss ? z.boss.hpMult : 1);
+  const atkM = z.scale.atk * ramp * (boss ? z.boss.atkMult : 1);
   const defM = z.scale.def * (boss ? z.boss.defMult : 1);
   return {
     ...b,

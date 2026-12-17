@@ -99,7 +99,7 @@ export const ZONES: readonly ZoneDef[] = [
     boss: {
       enemy: 'skeleton_warrior',
       name: 'Kemik Lordu',
-      hpMult: 10,
+      hpMult: 7,
       atkMult: 1.8,
       defMult: 1.4,
       view: { scale: 1.6, tint: 0xf0d8b8 },

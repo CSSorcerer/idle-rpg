@@ -369,8 +369,8 @@ const outDir = process.argv[3] ?? '.';
   });
   dungeon.layout = await zonePage.evaluate(() => document.documentElement.scrollWidth);
   results.zones = { forest, ashArena, trans, dungeon };
-  // Boss Arenası (Görev 13): ?stage=40 → ritüel arena, Kül Tacı, HUD boss barı; güçlü kahramanla (?level=1000) faz geçişi.
-  await zonePage.goto(`${base}?debug&stage=40&seed=4&level=1000`);
+  // Boss Arenası (Görev 13): ?stage=40 → ritüel arena, Kül Tacı, HUD boss barı; güçlü kahramanla (?level=5000; Görev 21 dengesi) faz geçişi.
+  await zonePage.goto(`${base}?debug&stage=40&seed=4&level=5000`);
   await zonePage.waitForFunction(() => window.__game && window.__game.combat.wave > 0, null, { timeout: 15000 });
   // Görev 15: boss girişinde kamera sinematiği (bossIntro) → kamera–odak uzaklığı kısalır, sonra eski haline döner.
   const camDist = () => {

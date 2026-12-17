@@ -49,11 +49,11 @@ export type QuestId = (typeof QUEST_IDS)[number];
 
 /** Günlük 5 görev (her gün sıfırlanır). */
 export const QUESTS: Record<QuestId, QuestDef> = {
-  slayer: { kind: 'kill', target: 300, reward: { diamonds: 5, goldKills: 50 } },
-  bossHunter: { kind: 'boss', target: 1, reward: { diamonds: 5, goldKills: 80 } },
-  forge: { kind: 'upgrade', target: 3, reward: { diamonds: 5, goldKills: 40 } },
-  skillful: { kind: 'skill', target: 40, reward: { diamonds: 5, goldKills: 40 } },
-  returner: { kind: 'offline', target: 1, reward: { diamonds: 5, goldKills: 40 } },
+  slayer: { kind: 'kill', target: 300, reward: { diamonds: 8, goldKills: 50 } },
+  bossHunter: { kind: 'boss', target: 1, reward: { diamonds: 8, goldKills: 80 } },
+  forge: { kind: 'upgrade', target: 3, reward: { diamonds: 8, goldKills: 40 } },
+  skillful: { kind: 'skill', target: 40, reward: { diamonds: 8, goldKills: 40 } },
+  returner: { kind: 'offline', target: 1, reward: { diamonds: 8, goldKills: 40 } },
 };
 
 export const isQuestId = (x: string): x is QuestId => (QUEST_IDS as readonly string[]).includes(x);

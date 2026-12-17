@@ -299,7 +299,7 @@ describe('UI bölge (Görev 11)', () => {
 describe('UI boss (Görev 13)', () => {
   it('boss HP barı + faz: spawn → tam HP / Faz 1/3, vuruşlar oranı düşürür, boss:phase → faz sinyali; Boss Arenası kartı', () => {
     const { state, tick, combat } = setup({ stage: 40 });
-    combat.setHeroLevel(1000);
+    combat.setHeroLevel(5000); // Görev 21 dengesi: ekipmansız kahramanın Kül Tacı'nda 2. faza inmesi için
     tick(1);
     expect(state.boss.value).toBe(true);
     expect(state.zone.value).toBe('Boss Arenası');

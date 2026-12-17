@@ -26,11 +26,11 @@ function item(base: ItemBaseId, level = 5, plus = 0): Item {
 }
 
 describe('XP eğrisi + seviye atlama', () => {
-  it('xp(n) = 100 × n^1.6, monoton', () => {
-    expect(XP_CURVE).toMatchObject({ base: 100, exp: 1.6 });
+  it('xp(n) = 100 × n^2 (Görev 21: 1.6 → 2.0, öldürme XP büyümesi 1.06), monoton', () => {
+    expect(XP_CURVE).toMatchObject({ base: 100, exp: 2 });
     expect(xpToNext(1)).toBe(100);
-    expect(xpToNext(2)).toBe(Math.round(100 * 2 ** 1.6));
-    expect(xpToNext(10)).toBe(Math.round(100 * 10 ** 1.6));
+    expect(xpToNext(2)).toBe(Math.round(100 * 2 ** XP_CURVE.exp));
+    expect(xpToNext(10)).toBe(Math.round(100 * 10 ** XP_CURVE.exp));
     for (let n = 1; n < 300; n++) expect(xpToNext(n + 1)).toBeGreaterThan(xpToNext(n));
   });
 

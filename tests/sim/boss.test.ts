@@ -64,12 +64,12 @@ function toBoss(stage: number, heroLevel: number, emit?: Combat['inventory']['em
   return c;
 }
 
-// Not: ekipmansız kahraman 40. aşamada Kül Tacı'nı ancak ~Sv 1300'de yener (gerçek oyunda ekipman/
-// geliştirme/yetenekler; denge ROADMAP #21). Testler fazları görmek için yüksek seviye kullanır.
+// Not: ekipmansız kahraman 40. aşamada Kül Tacı'nı ancak ~Sv 6000–8000'de yener (Görev 21 dengesi; eskiden ~1300).
+// Gerçek oyunda güç ekipman/geliştirme/yeteneklerden gelir. Testler fazları görmek için yüksek seviye kullanır.
 describe('boss fazları — savaş', () => {
   it('Kül Tacı: 40. aşama Boss Arenası, fazlar sırayla, eşikte; kükreme beklemesi; ağır vuruş deseni', () => {
     const r = recorder();
-    const c = new Combat({ seed: 5, startStage: 40, heroLevel: 1000, loot: false, xp: false, emit: r.emit });
+    const c = new Combat({ seed: 5, startStage: 40, heroLevel: 5000, loot: false, xp: false, emit: r.emit });
     c.fastForward((BOSS_RULES.timeLimitMs / 100) * 3);
     const zone = r.log.find((e) => e.type === 'zone:enter')!;
     expect(zone.p.zone).toBe('boss_arena');
@@ -151,7 +151,7 @@ describe('boss fazları — savaş', () => {
 
   it('ağır vuruş hasarı ≈ çarpan × normal vuruş (aynı fazda)', () => {
     const r = recorder();
-    const c = new Combat({ seed: 11, startStage: 40, heroLevel: 1000, loot: false, xp: false, emit: r.emit });
+    const c = new Combat({ seed: 11, startStage: 40, heroLevel: 5000, loot: false, xp: false, emit: r.emit });
     c.fastForward((BOSS_RULES.timeLimitMs / 100) * 6);
     const uid = r.log.find((e) => e.type === 'combat:spawn')!.p.uid;
     let phase = 0;
@@ -176,7 +176,7 @@ describe('boss fazları — savaş', () => {
   it('bölge boss’ları da fazlı (10/20/30): eşikte boss:phase', () => {
     for (const st of [10, 20, 30]) {
       const r = recorder();
-      const c = new Combat({ seed: 3, startStage: st, heroLevel: st === 30 ? 200 : 60, loot: false, xp: false, emit: r.emit });
+      const c = new Combat({ seed: 3, startStage: st, heroLevel: st === 30 ? 400 : st === 20 ? 200 : 60, loot: false, xp: false, emit: r.emit });
       c.fastForward((BOSS_RULES.timeLimitMs / 100) * 2);
       const ph = r.log.filter((e) => e.type === 'boss:phase');
       expect(ph.length).toBeGreaterThan(0);
@@ -186,7 +186,7 @@ describe('boss fazları — savaş', () => {
 
   it('40 → 41: Boss Arenası’ndan zindana dönüş; başarısızlıkta 39’a (zindan) düşülür', () => {
     const r = recorder();
-    const c = new Combat({ seed: 5, startStage: 40, heroLevel: 2000, loot: false, xp: false, emit: r.emit });
+    const c = new Combat({ seed: 5, startStage: 40, heroLevel: 8000, loot: false, xp: false, emit: r.emit });
     c.fastForward(60 * 10);
     const zones = r.log.filter((e) => e.type === 'zone:enter').map((e) => e.p.zone);
     expect(zones.slice(0, 2)).toEqual(['boss_arena', 'forgotten_dungeon']);
@@ -200,10 +200,10 @@ describe('boss fazları — savaş', () => {
 
   it('fastForward ≡ runTicks (fazlar + ağır vuruşlar + arena geçişi, olay günlüğü birebir)', () => {
     for (const [stage, lvl] of [
-      [40, 1000],
-      [40, 1600],
-      [30, 260],
-      [10, 30],
+      [40, 5000],
+      [40, 8000],
+      [30, 600],
+      [10, 60],
     ] as const) {
       const a = recorder();
       const b = recorder();
@@ -220,8 +220,8 @@ describe('boss fazları — savaş', () => {
   });
 
   it('çevrimdışı hesap boss aşamasında farm etmez (fazlar formüle girmez); 40’tan zindan aşamasına iner', () => {
-    const hero = heroStats(150);
-    const r = farmStageFor({ hero, heroLevel: 150, stage: 40, seed: 5 });
+    const hero = heroStats(300);
+    const r = farmStageFor({ hero, heroLevel: 300, stage: 40, seed: 5 });
     expect(r).not.toBeNull();
     expect(r!.stage).toBeLessThan(40);
     expect(zoneForStage(r!.stage).id).toBe('forgotten_dungeon');

@@ -145,7 +145,8 @@ describe('bölge geçişi (Combat)', () => {
 
   it('20 → 21: zindana geçiş (zone:enter bir kez) + zindan roster’ı', () => {
     const { log, emit } = recorder();
-    const c = new Combat({ seed: 6, startStage: 19, emit, heroLevel: 200, loot: false, xp: false });
+    // Görev 21 dengesi: ekipmansız kahraman orman boss'unu ancak çok yüksek seviyede geçer (200 → 500).
+    const c = new Combat({ seed: 6, startStage: 19, emit, heroLevel: 500, loot: false, xp: false });
     c.fastForward(10 * 60 * 10);
     expect(c.stage).toBeGreaterThan(21);
     const zs = log.filter((e) => e.type === 'zone:enter').map((e) => e.p as SimEvents['zone:enter']);
@@ -170,7 +171,7 @@ describe('çevrimdışı (bölgeli)', () => {
     const level = 70;
     const stage = 15;
     const seed = 5;
-    const est = estimateOffline({ hero: heroStats(level), heroLevel: level, stage, seed }, 2 * 3600_000);
+    const est = estimateOffline({ hero: heroStats(level), heroLevel: level, stage, seed, efficiency: 1 }, 2 * 3600_000);
     expect(zoneForStage(est.farmStage).id).toBe('dark_forest');
     const c = new Combat({ seed, startStage: est.farmStage, heroLevel: level, inventory: new Inventory({ autoEquip: false }), xp: false });
     c.farming = true;

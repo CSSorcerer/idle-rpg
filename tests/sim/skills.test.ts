@@ -250,7 +250,7 @@ describe('çevrimdışı (yetenekli)', () => {
       const skills = { ...ALL, bladeMastery: 3, swiftness: 2, thirst: 2 };
       const inv = new Inventory({ autoEquip: false });
       const c = new Combat({ seed, startStage: stage, heroLevel: lvl, inventory: inv, xp: false, skills });
-      const est = estimateOffline({ hero: c.hero.stats, heroLevel: lvl, stage, seed, actives: c.actives }, 2 * 3600_000);
+      const est = estimateOffline({ hero: c.hero.stats, heroLevel: lvl, stage, seed, actives: c.actives, efficiency: 1 }, 2 * 3600_000);
       expect(est.farmStage).toBeGreaterThan(0);
       c.stage = est.farmStage;
       c.farming = true;

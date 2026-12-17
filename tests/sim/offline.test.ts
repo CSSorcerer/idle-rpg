@@ -48,7 +48,8 @@ describe('analitik tahmin', () => {
     it(`fastForward ile kaba karşılaştırma ±%30 (aşama ${stage}, seed ${seed}, farm, 2 saat)`, () => {
       const inv = new Inventory({ autoEquip: false });
       const c = new Combat({ seed, startStage: stage, inventory: inv, xp: false });
-      const est = estimateOffline(input(stage, seed), 2 * HOUR);
+      // Model doğruluğu: ham analitik hız (verim 1; oyun içi çevrimdışı ödül × OFFLINE_RULES.efficiency, Görev 21).
+      const est = estimateOffline({ ...input(stage, seed), efficiency: 1 }, 2 * HOUR);
       c.stage = est.farmStage;
       c.farming = true;
       c.fastForward((2 * HOUR) / c.stepMs);

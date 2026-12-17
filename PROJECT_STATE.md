@@ -1,6 +1,6 @@
 # PROJECT_STATE.md — Proje Durumu
 
-_Son güncelleme: 2026-12-16 · Oturum 4 (Görev 3b)_
+_Son güncelleme: 2026-12-16 · Oturum 5 (Görev 4)_
 
 ## Mevcut durum
 - Çalışan iskelet: Vite 8 + TS 7 (strict) + three 0.187 (sabit) + preact 11 / @preact/signals 2 (henüz kullanılmıyor) + vitest 5.
@@ -20,6 +20,7 @@ _Son güncelleme: 2026-12-16 · Oturum 4 (Görev 3b)_
 - Humanoid: `body: 'bone'` (iskelet gövdesi) ve `loadout` (seed ile silah/kask/kalkan/omuzluk/kumaş rengi seçimi, `resolveLoadout`); yeni silah `sword`, `armor.shield`.
 - `procgen/quadruped/`: `skeleton.ts` (21 kemik, `_L/_R`), `parts.ts` (kurt), `QuadrupedGenerator.ts` (önbellek + klon). `procgen/anim/quadrupedPoses.ts` + `getQuadrupedClips()` (Idle/Run/Attack1/Hit/Death; adlar humanoid ile aynı). Anim tipleri (`ClipDef<B>`/`PoseKey<B>`) ve `buildClipSet` artık kemik türünden bağımsız; `ClipSet` (eski adı `HumanoidClipSet`).
 - `procgen/characters.ts`: `createCharacter(def, seed)` → `{object, clips}`; `AnimationController(object, clips)`.
+- `src/sim/` (Görev 4, Three.js yok, render'a henüz bağlı değil): `num.ts` (TD-15 sayı işlemleri tek yerde), `stats.ts` (`heroStats(level)`, `enemyStats(id, stage, boss)` bileşik aşama büyümesi, `attackIntervalMs`), `damage.ts` (`defenseFactor`, `rollDamage` — kritik + ±%5, sabit RNG tüketimi; `expectedDps` Görev 8 çevrimdışı hesabı için), `events.ts` (`CombatEvents`: stage:start/clear/fail, wave:start/clear, combat:spawn/attack/hit/death/despawn, hero:heal; `core/events.ts` GameEvents bunları extend eder), `Combat.ts` (10 Hz sabit adım; tamsayı ms zamanlayıcılar; saldırı = `combat:attack` → windupMs sonra `combat:hit`; kahraman öndeki düşmanı hedefler; 5 dalga = 1 aşama, dalga 3–6 düşman `composeWave(seed, aşama, dalga)` savaş geçmişinden bağımsız; dalga temizlenince %30 iyileşme, aşama başında tam; her 10. aşama tek boss, 30 sn süre — başarısızsa önceki aşamaya düşüp farm, `challengeBoss()`; kahraman ölürse aşama tekrar; `fastForward(n)` olaysız tick'leri toplu atlar, `runTicks(n)` ile birebir aynı sonuç). Veri: `data/combat.ts` (HERO_BASE, HERO_PER_LEVEL, ENEMY_UNITS ← `EnemyId`, STAGE_SCALING, WAVE_RULES, BOSS_RULES, STAGE_ROSTER, STAGE_BOSS).
 - `debug/StatsPanel` (FPS ort/min, ms, draw call, üçgen, kalite, tick + low/medium/high düğmeleri). Kalite geçici olarak `?q=low|medium|high` ile de seçilir; otomatik seçim yok.
 - `?debug` (veya dev modunda) `window.__game` açılır — duman testi bunu kullanır.
 - Ana dal: `main`. Çalışma dalları: `claude/...` → PR ile `main`e.
@@ -37,6 +38,8 @@ _Son güncelleme: 2026-12-16 · Oturum 4 (Görev 3b)_
 - [x] Görev 2b: animasyon klipleri (Idle/Run/Attack1/Hit/Death) + AnimationController — kod + test tamam; görünüm kullanıcı tarafından onaylandı (2026-12-16, ART_ASSETS: `nihai`)
 - [~] Görev 3: arena ortamı + kamera rig'i — kod + test tamam; **görünüm kullanıcı onayı bekliyor** (ART_ASSETS: `geçici-kalite`)
 - [~] Görev 3b: düşman üreteçleri (iskelet savaşçı + dört ayaklı kurt, seed varyasyonu, kurt klipleri) — kod + test tamam; **görünüm onayı proje sonunda** (ART_ASSETS: `geçici-kalite`)
+
+- [x] Görev 4: sim — stat, hasar, kritik, otomatik saldırı, dalga/aşama, boss süresi, hızlı ileri sarım (birim testli; render bağlantısı Görev 5)
 
 ## Mobil performans riskleri
 | Risk | Etki | Önlem |
@@ -75,6 +78,10 @@ _Son güncelleme: 2026-12-16 · Oturum 4 (Görev 3b)_
 - Silah sağ ele sabit dinlenme tutuşuyla gömülü; değiştirilebilir silah için ileride ayrı mesh + el kemiğine bağlama gerekebilir.
 - Uzun sürede `ExtrudeGeometry` (balta) üretimi; şimdilik sorun yok.
 - Kalite değişiminde gölgeler için malzeme yeniden derlemesi olabilir (kısa takılma); ölçülmedi.
+- Sim denge değerleri ilk tahmin: seviye 1 kahraman (ekipmansız) aşama ~7–8'de duvara toslar (10 saatlik sim: ~620–810 ölüm). Seviye/ekipman Görev 6/9'da; denge ROADMAP #21.
+- Sim şimdilik `main.ts`'e bağlı değil (arenaDemo hâlâ kendi zamanlamasıyla oynuyor); Görev 5'te `Combat` GameLoop onTick'e + bus'a bağlanacak (`emit: bus.emit.bind(bus)`).
+- Boss = `grave_soldier` × boss çarpanları (gerçek boss Görev 13). Bölge düşman listesi `STAGE_ROSTER` tek liste (bölgeler Görev 11).
+- Olay yükleri her olayda yeni nesne (saniyede birkaç olay; sorun değil, havuz gerekmedi). Hedef ölmüşse bekleyen kahraman vuruşu öndeki canlı düşmana kayar.
 - `main` dalı oluşturuldu. GitHub varsayılan dalı hâlâ `claude/architecture-plan`; kullanıcı Settings → Branches üzerinden `main` yapmalı.
 
 ## Test sonuçları
@@ -84,4 +91,5 @@ _Son güncelleme: 2026-12-16 · Oturum 4 (Görev 3b)_
 - Görev 2b: `npm test` ✔ 25/25 (+9: zorunlu klipler/süreler, track adlarının iskelette ve klonda bulunması, birim kuaterniyon, döngü kapanışı, aynalama, önbellek/determinizm, controller: tek seferlik → taban dönüşü, setBase, Death kilidi + revive, klip paylaşımı). `npm run build` ✔. `tools/smoke.cjs` ✔ SMOKE OK. Playwright: her klipten donmuş kareler (`?anim=&at=`) + canlı demoda 10 sn klip geçişleri gözlendi (Idle/Attack1/Run/Hit/Death), konsol hatası yok.
 - Görev 3: `npm test` ✔ 39/39 (+14: periyodik gürültü/Voronoi sarmalama, zemin dokusu boyut/determinizm/renk aralığı/normal birim uzunluğu, CameraRig snap/yumuşak takip kare hızından bağımsız/bus sarsıntısı sönümlenip tam yerine dönme/trauma sınırı/dispose, Arena tek directional + sis + zemin gölge alır + doku ≤512 + gölge kamerası texel hizalı odak takibi + dekor instanced ve savaş alanı dışında + düzen gölge kamerası içinde + ortam sahnesi). `npm run build` ✔. `tools/smoke.cjs` ✔ SMOKE OK (low 15 dc / medium-high 27 dc, ~44k tris). Playwright: high/low/`spin=2.4` + Attack1 kareleri, canlı demoda `camera:shake` 0.9 → 120 ms sonra kamera 0.10 m sapmış, trauma 0.58; konsol hatası yok.
 - Görev 3b: `npm test` ✔ 52/52 (+12: iskelet savaşçı üçgen bütçesi/≤3 grup, loadout seed'le değişir + deterministik + loadout yoksa rng tüketmez; kurt 21 kemik/≤2 grup/ağırlık toplamı/pençeler yerde/boy-uzunluk/1.5–5k tris, determinizm + seed farkı, önbellek/klon; dört ayaklı klipleri: zorunlu adlar + Death hold, track adları iskelette, döngü kapanışı, CPU skinning ile Idle pençeler yerde / Death yan yatmış ve zemine gömülmüyor / Attack1 ileri atılma, controller tek seferlik→Idle + Death kilidi; ENEMIES kaydı + demoRoster). İskelet savaşçı 3.5–4.6k tris, kurt ~2.75k tris; üretim 4–9 ms (Node). `npm run build` ✔. `tools/smoke.cjs` ✔ SMOKE OK (low 17 dc / medium-high 31 dc, ~50k tris). Playwright: kurt ön/yan/¾/yakın, iskelet ön/yan, her iki türün Run/Attack1/Hit/Death kareleri, kurt Death önden (zeminin üstünde), canlı demoda 10 sn klip akışı (karşı saldırılar + Death) gözlendi; konsol hatası yok.
+- Görev 4: `npm test` ✔ 73/73 (+21 sim: src/sim Three/procgen import etmez; ENEMY_UNITS ↔ ENEMIES id eşleşmesi + windup<aralık; kahraman seviye artışı; aşama bileşik ölçekleme + boss çarpanı + monotonluk; saldırı aralığı; DEF formülü; ±%5 varyans sınırları + min 1; kritik çarpanı; kritik dağılımı seed ile tekrar + 20k örnekte oran ±1.5%; expectedDps ↔ örneklem ortalaması; dalga bileşimi 3–6 / roster / deterministik / boss tek; olay sırası + windup gecikmesi; 10 sn'de saldırı sayısı; 5 dalga = aşama + tam HP; ölümde aşama tekrarı + despawn; boss süre aşımı → farm → challengeBoss → ilerleme; 10 dk'da ≥3 aşama + duvar; seed determinizmi; fastForward ≡ runTicks (durum + olay listesi, 1…36000 tick), parça parça ≡ tek sefer, adım çağrısı <%60). 10 saatlik fastForward ~70–110 ms (Node). `npm run build` ✔. `tools/smoke.cjs` ✔ SMOKE OK (görsel değişiklik yok).
 - Gerçek cihaz testi: yapılmadı.

@@ -45,7 +45,13 @@ describe('bölge verisi', () => {
     expect(zoneForStage(30).id).toBe('forgotten_dungeon');
     // 30'dan sonrası = son bölge (zindan) tekrarı (Görev 12'de aralık kaydı).
     expect(zoneForStage(31).id).toBe('forgotten_dungeon');
-    expect(zoneForStage(500).id).toBe('forgotten_dungeon');
+    expect(zoneForStage(499).id).toBe('forgotten_dungeon');
+    // Son bölgeden sonraki boss aşamaları = Boss Arenası (Görev 13); 30 hâlâ zindan boss'u.
+    expect(zoneForStage(40).id).toBe('boss_arena');
+    expect(zoneForStage(500).id).toBe('boss_arena');
+    expect(zoneForStage(41).id).toBe('forgotten_dungeon');
+    expect(stageInZone(40)).toBe(20);
+    expect(zoneById('boss_arena').name).toBe('Boss Arenası');
     expect(stageInZone(21)).toBe(1);
     expect(stageInZone(30)).toBe(10);
     expect(zoneById('forgotten_dungeon').name).toBe('Unutulmuş Zindan');
@@ -65,7 +71,7 @@ describe('bölgeli dalga bileşimi', () => {
       const seen = new Set<string>();
       for (let st = z.firstStage; st <= z.lastStage + (z === ZONES[ZONES.length - 1] ? 15 : 0); st++) {
         if (isBossStage(st)) {
-          expect(composeWave(3, st, 1)).toEqual([z.boss.enemy]);
+          expect(composeWave(3, st, 1)).toEqual([zoneForStage(st).boss.enemy]);
           continue;
         }
         for (let w = 1; w <= WAVE_RULES.wavesPerStage; w++) {
@@ -79,11 +85,12 @@ describe('bölgeli dalga bileşimi', () => {
     }
     // Bölgeler farklı boss
     expect(composeWave(1, 10, 1)).not.toEqual(composeWave(1, 20, 1));
-    // Zindan boss'u: Kemik Lordu, 30. aşamada; 40 = son bölge boss'u tekrar.
+    // Zindan boss'u: Kemik Lordu, 30. aşamada; 40/50 = Boss Arenası'nda Kül Tacı (Görev 13).
     const dungeon = zoneById('forgotten_dungeon');
     expect(dungeon.boss.name).toBe('Kemik Lordu');
     expect(dungeon.arena).toBe('dungeon');
-    expect(composeWave(1, 40, 1)).toEqual([dungeon.boss.enemy]);
+    expect(composeWave(1, 40, 1)).toEqual(['ash_crown']);
+    expect(composeWave(1, 50, 1)).toEqual(['ash_crown']);
     expect(isBossStage(30)).toBe(true);
     expect(composeWave(1, 30, 1)).toEqual([ZONES[ZONES.length - 1]!.boss.enemy]);
   });

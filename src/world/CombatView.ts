@@ -7,7 +7,7 @@
  *  skill:cast → Skill1..3 (vuruş karesi windupMs'e hizalı) + yetenek efekti · yetenek vuruşu → renkli sayı + kıvılcım (Görev 10).
  * update() tahsissiz.
  */
-import { Color, Group, Material, Mesh, type Object3D } from 'three';
+import { Color, Group, Material, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import type { ArenaDef } from '../data/arenas';
 import { HERO_KNIGHT } from '../data/characters';
 import { ENEMIES, type EnemyId } from '../data/enemies';
@@ -37,6 +37,13 @@ export interface EnemyView {
   readonly baseColors: (Color | null)[];
   /** Uygulanmış renk çarpanı (0xffffff = yok). */
   tint: number;
+  /** Rün (emissive) malzemeleri ve özgün parlaklıkları — boss fazında artırılır (Görev 13). */
+  readonly runes: MeshStandardMaterial[];
+  readonly runeBase: number[];
+  /** Boss olarak spawn oldu (ceset süresi, faz efektleri). */
+  boss: boolean;
+  /** Boss fazı (0 = başlangıç). */
+  phase: number;
   readonly numberHeight: number;
   uid: number;
   slot: number;
@@ -89,7 +96,8 @@ export class CombatView {
 
     const on = <K extends keyof GameEvents>(k: K, fn: (p: GameEvents[K]) => void) => this.offs.push(bus.on(k, fn));
     on('combat:spawn', (p) => this.onSpawn(p.uid, p.enemyId, p.slot, p.boss));
-    on('combat:attack', (p) => this.onAttack(p.attacker, p.target, p.windupMs));
+    on('combat:attack', (p) => this.onAttack(p.attacker, p.target, p.windupMs, p.heavy === true));
+    on('boss:phase', (p) => this.onBossPhase(p.uid, p.phase));
     on('combat:hit', (p) => this.onHit(p.attacker, p.target, p.amount, p.crit, p.skill));
     on('skill:cast', (p) => this.onSkillCast(p.skill, p.targets, p.windupMs));
     on('combat:death', (p) => this.onDeath(p.uid));
@@ -120,9 +128,12 @@ export class CombatView {
     v.state = 'spawn';
     v.t = 0;
     v.scale = boss ? this.boss.view.scale : 1;
+    v.boss = boss;
     setTint(v, boss ? this.boss.view.tint : 0xffffff);
+    setPhaseGlow(v, 0);
     const slots = this.def.layout.enemies;
-    const [x, z] = slots[slot % slots.length]!;
+    const [x, sz] = slots[slot % slots.length]!;
+    const z = boss ? sz - COMBAT_VIEW.boss.backOffset : sz;
     const o = v.object;
     o.position.set(x, -COMBAT_VIEW.spawnDepth, z);
     o.scale.setScalar(v.scale);
@@ -139,14 +150,31 @@ export class CombatView {
     this.byUid.set(uid, v);
   }
 
-  private onAttack(attacker: number, target: number, windupMs: number): void {
+  private onAttack(attacker: number, target: number, windupMs: number, heavy: boolean): void {
     if (this.frozen) return;
     if (attacker === HERO_UID) {
       this.heroTargetUid = target;
       this.heroAnim.playSynced('Attack1', windupMs / 1000);
       return;
     }
-    this.byUid.get(attacker)?.anim.playSynced('Attack1', windupMs / 1000);
+    const v = this.byUid.get(attacker);
+    if (!v) return;
+    // Ağır vuruş (boss fazı): Attack2 varsa o, yoksa Attack1 (windup'a yavaşlatılır).
+    v.anim.playSynced(heavy && v.anim.has('Attack2') ? 'Attack2' : 'Attack1', windupMs / 1000);
+  }
+
+  /** Boss faz geçişi (Görev 13): kükreme klibi (yoksa Hit), rün parlaklığı, sarsıntı + kor patlaması. */
+  private onBossPhase(uid: number, phase: number): void {
+    const v = this.byUid.get(uid);
+    if (!v) return;
+    const B = COMBAT_VIEW.boss;
+    setPhaseGlow(v, phase);
+    if (!this.frozen) v.anim.play(v.anim.has('PhaseChange') ? 'PhaseChange' : 'Hit');
+    const p = v.object.position;
+    const y = v.numberHeight * v.scale * COMBAT_VIEW.skillFx.hitHeight;
+    this.vfx.burst(p.x, y, p.z, B.phaseFxColor, 'hit');
+    this.vfx.gather(p.x, y, p.z, B.phaseFxColor);
+    this.shake(B.phaseShake);
   }
 
   /** Yetenek: kahraman klibi (vuruş karesi windup'a hizalı) + başlangıç efekti. */
@@ -174,7 +202,8 @@ export class CombatView {
       const h = this.hero.position;
       this.numbers.spawn(h.x, this.heroNumberHeight, h.z, amount, 'hero');
       if (!this.frozen && !isAttackClip(this.heroAnim.clip)) this.heroAnim.play('Hit');
-      this.shake(crit ? S.heroCrit : S.heroHit);
+      const a = this.byUid.get(attacker);
+      this.shake(a?.anim.clip === 'Attack2' ? COMBAT_VIEW.boss.heavyShake : crit ? S.heroCrit : S.heroHit);
       return;
     }
     const v = this.byUid.get(target);
@@ -254,7 +283,7 @@ export class CombatView {
           break;
         }
         case 'dying':
-          if (v.t >= C.corpseFadeStart) {
+          if (v.t >= (v.boss ? C.boss.corpseFadeStart : C.corpseFadeStart)) {
             v.state = 'fade';
             v.t = 0;
           }
@@ -302,6 +331,7 @@ export class CombatView {
     const object = inst.object;
     object.name = `enemy_${id}_${this.pool.length}`;
     const mats = ownMaterials(object);
+    const runes = mats.filter((m): m is MeshStandardMaterial => m instanceof MeshStandardMaterial && m.name.startsWith('char_rune'));
     const v: EnemyView = {
       id,
       seed,
@@ -310,6 +340,10 @@ export class CombatView {
       mats,
       baseColors: mats.map((m) => ((m as Material & { color?: Color }).color?.clone() ?? null)),
       tint: 0xffffff,
+      runes,
+      runeBase: runes.map((m) => m.emissiveIntensity),
+      boss: false,
+      phase: 0,
       numberHeight: COMBAT_VIEW.numberHeight[c.kind],
       uid: -1,
       slot: 0,
@@ -360,7 +394,15 @@ export class CombatView {
 
 /** Saldırı/yetenek klibi oynuyorsa Hit ile kesilmez. */
 function isAttackClip(name: string): boolean {
-  return name === 'Attack1' || name === 'Skill1' || name === 'Skill2' || name === 'Skill3';
+  return name === 'Attack1' || name === 'Attack2' || name === 'PhaseChange' || name === 'Skill1' || name === 'Skill2' || name === 'Skill3';
+}
+
+/** Boss fazı rün parlaklığı: özgün × (1 + runeBoost × faz). */
+function setPhaseGlow(v: EnemyView, phase: number): void {
+  if (v.phase === phase) return;
+  v.phase = phase;
+  const k = 1 + COMBAT_VIEW.boss.runeBoost * phase;
+  for (let i = 0; i < v.runes.length; i++) v.runes[i]!.emissiveIntensity = v.runeBase[i]! * k;
 }
 
 /** Görünümün malzemelerini klonlar (paylaşılan önbellek malzemeleri solmadan etkilenmesin). */

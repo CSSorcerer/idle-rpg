@@ -43,6 +43,11 @@
 .zone-card-boss { font-size: 12px; color: #ff8a70; text-shadow: 0 1px 4px #000; }
 .zone-card-line { width: 70%; height: 1px; background: linear-gradient(90deg, transparent, #c9a45c, transparent); }
 @keyframes zone-card { 0% { opacity: 0; transform: translateX(-50%) translateY(8px); } 15%, 75% { opacity: 1; transform: translateX(-50%); } 100% { opacity: 0; transform: translateX(-50%) translateY(-6px); } }
+.boss-bar-wrap { margin: 3px auto 0; width: 82%; max-width: 190px; }
+.boss-bar { position: relative; height: 6px; border-radius: 3px; background: #1a0c0c; border: 1px solid #5a2a22; overflow: hidden; }
+.boss-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #8a1a10, #ff5a1e); transition: width 0.15s linear; }
+.boss-bar-mark { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: #ffd9a0; opacity: 0.85; }
+.boss-phase { margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: #ffb08a; text-shadow: 0 1px 2px #000; }
 .boss-timer { font-size: 18px; font-weight: 800; color: #ffd1c8; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; }
 .hp-bar {
   position: relative; height: 18px; border-radius: 9px; overflow: hidden;

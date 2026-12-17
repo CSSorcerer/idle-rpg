@@ -120,11 +120,18 @@ export const SKILL_TEXT = {
 } as const;
 
 /** Bölge metinleri (Görev 11): HUD, geçiş kartı, ayarlar, dönüş ekranı. */
+/** Boss savaşı HUD metinleri (Görev 13). */
+export const BOSS_TEXT = {
+  phase: (n: number, total: number) => `Faz ${n}/${total}`,
+} as const;
+
 export const ZONE_TEXT = {
   /** Kart alt satırı: bölgenin aşama aralığı. */
   range: (first: number, last: number) => `Aşama ${first}–${last}`,
   /** Son bölgeden sonra (tekrar eden bölge). */
   beyond: (stage: number) => `Aşama ${stage}+`,
+  /** Boss Arenası (Görev 13): tek aşamalık özel savaş. */
+  special: (stage: number) => `Aşama ${stage} · Özel savaş`,
   boss: (name: string) => `Boss: ${name}`,
   setting: 'Bölge',
   current: (zone: string, stage: number) => `${zone} · Aşama ${stage}`,

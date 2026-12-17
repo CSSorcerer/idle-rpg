@@ -5,8 +5,8 @@ import { Combat } from '../../src/sim/Combat';
 import { rollItem } from '../../src/sim/loot';
 import { mulberry32 } from '../../src/core/rng';
 import { SLOTS, RARITIES, type RarityId } from '../../src/data/items';
-import { ITEM_NAMES, RARITY_NAMES, SLOT_NAMES, STAT_LABELS, UI_RULES, ZONE_TEXT } from '../../src/data/ui';
-import { ZONE_TRANSITION, ZONES } from '../../src/data/zones';
+import { BOSS_TEXT, ITEM_NAMES, RARITY_NAMES, SLOT_NAMES, STAT_LABELS, UI_RULES, ZONE_TEXT } from '../../src/data/ui';
+import { BOSS_ARENA_ZONE, ZONE_TRANSITION, ZONES } from '../../src/data/zones';
 import { ITEM_BASES, ITEM_STATS } from '../../src/data/items';
 import { connectUi, createCommands, createUiState, findItem } from '../../src/ui/state';
 import { formatDelta, formatNum, formatTimer, sortBag, statValue } from '../../src/ui/format';
@@ -295,3 +295,26 @@ describe('UI bölge (Görev 11)', () => {
     expect(ZONE_TEXT.current('Kül Köyü', 3)).toContain('Kül Köyü');
   });
 });
+
+describe('UI boss (Görev 13)', () => {
+  it('boss HP barı + faz: spawn → tam HP / Faz 1/3, vuruşlar oranı düşürür, boss:phase → faz sinyali; Boss Arenası kartı', () => {
+    const { state, tick, combat } = setup({ stage: 40 });
+    combat.setHeroLevel(1000);
+    tick(1);
+    expect(state.boss.value).toBe(true);
+    expect(state.zone.value).toBe('Boss Arenası');
+    expect(state.zoneCard.value!.sub).toBe(ZONE_TEXT.special(40));
+    expect(state.zoneCard.value!.boss).toBe(ZONE_TEXT.boss('Kül Tacı'));
+    expect(state.bossHp.value).toBe(1);
+    expect(state.bossPhase.value).toBe(1);
+    expect(state.bossPhases.value).toBe(3);
+    expect(state.bossMarks.value).toEqual(BOSS_ARENA_ZONE.boss.phases.map((p) => p.at));
+    let k = 0;
+    while (combat.enemies[0]!.phase < 2 && k++ < 3000) tick(1);
+    const b = combat.enemies[0]!;
+    expect(state.bossPhase.value).toBe(b.phase + 1);
+    expect(state.bossHp.value).toBeCloseTo(b.hp / b.maxHp, 5);
+    expect(BOSS_TEXT.phase(2, 3)).toBe('Faz 2/3');
+  });
+});
+

@@ -4,7 +4,7 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { BOSS_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
 import { zoneForStage } from '../sim/zones';
 import { ZONE_TRANSITION } from '../data/zones';
 import { ACTIVE_SKILLS, PASSIVE_SKILLS, SKILL_BRANCHES, SKILL_TREE, type ActiveSkillId, type PassiveSkillId, type SkillBranch } from '../data/skills';
@@ -21,6 +21,22 @@ interface Ctx {
   s: UiState;
   src: UiSource;
   cmd: UiCommands;
+}
+
+/** Boss HP barı + faz eşiği çizgileri + "Faz n/m" (Görev 13). */
+function BossBar({ s }: Pick<Ctx, 's'>) {
+  const n = s.bossPhases.value;
+  return (
+    <div id="hud-boss" class="boss-bar-wrap">
+      <div class="boss-bar">
+        <div class="boss-bar-fill" style={{ width: `${(s.bossHp.value * 100).toFixed(1)}%` }} />
+        {s.bossMarks.value.map((m) => (
+          <div class="boss-bar-mark" style={{ left: `${(m * 100).toFixed(1)}%` }} />
+        ))}
+      </div>
+      {n > 1 ? <div id="hud-boss-phase" class="boss-phase">{BOSS_TEXT.phase(s.bossPhase.value, n)}</div> : null}
+    </div>
+  );
 }
 
 function Hud({ s, src, cmd }: Ctx) {
@@ -43,6 +59,7 @@ function Hud({ s, src, cmd }: Ctx) {
             {boss ? `BOSS · Aşama ${s.stage.value}` : `Aşama ${s.stage.value}-${Math.max(1, s.wave.value)}`}
           </div>
           {boss ? <div class="boss-timer">{formatTimer(s.bossSecs.value * 1000)}</div> : null}
+          {boss ? <BossBar s={s} /> : null}
         </div>
         <div class="hud-chip cp" title="Savaş Gücü">
           <span class="cp-label">CP</span>

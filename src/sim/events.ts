@@ -22,8 +22,8 @@ export interface CombatEvents {
   'wave:start': { stage: number; wave: number; count: number; boss: boolean };
   /** Düşman sahneye girdi. slot = dalga içindeki sıra (0..). */
   'combat:spawn': { uid: number; enemyId: EnemyId; slot: number; maxHp: number; boss: boolean };
-  /** Saldırı başladı; vuruş windupMs sonra (animasyon senkronu). */
-  'combat:attack': { attacker: number; target: number; windupMs: number };
+  /** Saldırı başladı; vuruş windupMs sonra (animasyon senkronu). heavy = boss fazının ağır vuruşu (Görev 13). */
+  'combat:attack': { attacker: number; target: number; windupMs: number; heavy?: boolean };
   /** Vuruş isabet etti. hp = hedefin kalan HP'si. skill = yetenek vuruşuysa yetenek kimliği (Görev 10). */
   'combat:hit': { attacker: number; target: number; amount: number; crit: boolean; hp: number; skill?: ActiveSkillId };
   'combat:death': { uid: number; side: Side };
@@ -33,6 +33,11 @@ export interface CombatEvents {
   'hero:heal': { hp: number; maxHp: number };
   'wave:clear': { stage: number; wave: number };
   'stage:clear': { stage: number; boss: boolean };
+  /**
+   * Boss yeni faza geçti (Görev 13): HP eşiği aşıldı. phase 1 tabanlı faz sırası (0 = başlangıç fazı),
+   * prev önceki faz (tek vuruşta birden çok eşik aşılabilir). roarMs boyunca boss saldırmaz.
+   */
+  'boss:phase': { uid: number; phase: number; prev: number; phases: number; hp: number; maxHp: number; roarMs: number };
   /** Aşama başarısız: kahraman öldü veya boss süresi doldu. nextStage = yeniden denenecek aşama. */
   'stage:fail': { stage: number; reason: FailReason; nextStage: number };
 }

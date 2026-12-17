@@ -35,8 +35,9 @@ const numParam = (k: string, d: number): number => {
   const v = Number(params.get(k));
   return params.has(k) && Number.isFinite(v) ? v : d;
 };
-// Kayıt (Görev 8, TD-05): ?seed/?stage/?anim/?nosave → kayıt kapalı (okuma/yazma yok), ?reset → kaydı sil.
-const saveOff = ['seed', 'stage', 'anim', 'nosave'].some((k) => params.has(k));
+// Kayıt (Görev 8, TD-05): ?seed/?stage/?level/?anim/?nosave → kayıt kapalı (okuma/yazma yok), ?reset → kaydı sil.
+// ?level=<n> başlangıç kahraman seviyesi (debug; boss aşaması ekran görüntüsü / smoke, Görev 13).
+const saveOff = ['seed', 'stage', 'level', 'anim', 'nosave'].some((k) => params.has(k));
 const saves = new SaveManager(saveOff ? memoryStore() : await openStore());
 saves.enabled = !saveOff;
 if (params.has('reset')) await saves.clear();
@@ -45,7 +46,7 @@ if (loaded.error) console.warn('Kayıt okunamadı, yeni oyun:', loaded.error);
 const emit = (type: keyof GameEvents, payload: unknown): void => bus.emit(type, payload as GameEvents[typeof type]);
 const combat = loaded.save
   ? restoreCombat(loaded.save, { emit })
-  : new Combat({ seed: numParam('seed', 1), startStage: numParam('stage', 1), emit });
+  : new Combat({ seed: numParam('seed', 1), startStage: numParam('stage', 1), heroLevel: Math.max(1, numParam('level', 1)), emit });
 // Arena: başlangıç aşamasının bölgesinden (Görev 11). Bölge değişince `zone:enter` → kararma + ortam değişimi.
 const startArena = ARENAS[zoneForStage(combat.stage).arena];
 const arena = new Arena(startArena, renderer.three);

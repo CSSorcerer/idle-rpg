@@ -11,7 +11,7 @@
  */
 import { mulberry32, hashSeed, type Rng } from '../core/rng';
 import { BOSS_RULES, ENEMY_UNITS, HERO_BASE, WAVE_RULES, type CombatStats } from '../data/combat';
-import type { ZoneDef, ZoneId } from '../data/zones';
+import type { BossPhaseDef, ZoneDef, ZoneId } from '../data/zones';
 import { zoneForStage } from './zones';
 import type { EnemyId } from '../data/enemies';
 import { rollDamage, type DamageRoll } from './damage';
@@ -45,6 +45,15 @@ export interface SimUnit {
   /** Bekleyen vuruşa kalan süre; -1 = yok. */
   pendingMs: number;
   pendingTarget: number;
+  /** Bekleyen vuruşun hasar çarpanı (boss ağır vuruşu; normal 1). */
+  pendingMult: number;
+  /** Boss fazları (Görev 13; boss değilse boş). `phase` 0 = başlangıç, i = `phases[i-1]` etkin. */
+  phases: readonly BossPhaseDef[];
+  phase: number;
+  /** Faz çarpanlarının uygulandığı taban statlar. */
+  baseStats: CombatStats;
+  /** Mevcut fazda başlatılan saldırı sayısı (ağır vuruş deseni). */
+  attacks: number;
 }
 
 export type Phase = 'fight' | 'wait';
@@ -87,6 +96,9 @@ export interface CombatCounters {
   /** Yetenek kullanımı / can çalma ile iyileşme (Görev 10). */
   skillCasts: number;
   lifesteal: number;
+  /** Boss faz geçişleri / ağır vuruşlar (Görev 13). */
+  bossPhases: number;
+  heavyAttacks: number;
 }
 
 const noopEmit: SimEmit = () => {};
@@ -108,6 +120,23 @@ function makeUnit(): SimUnit {
     timerMs: 0,
     pendingMs: -1,
     pendingTarget: -1,
+    pendingMult: 1,
+    phases: NO_PHASES,
+    phase: 0,
+    baseStats: HERO_BASE.stats,
+    attacks: 0,
+  };
+}
+
+const NO_PHASES: readonly BossPhaseDef[] = [];
+
+/** Faz statları: taban × faz çarpanları (HP değişmez). Saf, deterministik. */
+export function bossPhaseStats(base: CombatStats, p: BossPhaseDef): CombatStats {
+  return {
+    ...base,
+    atk: roundAmount(base.atk * p.atk),
+    def: roundAmount(base.def * p.def, 0),
+    atkSpeed: base.atkSpeed * p.speed,
   };
 }
 
@@ -146,6 +175,8 @@ export class Combat {
     levelUps: 0,
     skillCasts: 0,
     lifesteal: 0,
+    bossPhases: 0,
+    heavyAttacks: 0,
   };
   /** Yetenek ağacı (Görev 10). Değiştirmek için `learnSkill`/`resetSkills`. */
   readonly skills = new SkillTree();
@@ -425,9 +456,36 @@ export class Combat {
     if (!target || !target.alive) return;
     u.timerMs += u.intervalMs;
     if (u.timerMs < 0) u.timerMs = 0;
-    u.pendingMs = u.windupMs;
     u.pendingTarget = target.uid;
+    // Boss fazı ağır vuruş deseni: fazdaki her `every`. saldırı.
+    const heavy = u.phase > 0 ? u.phases[u.phase - 1]!.heavy : undefined;
+    if (heavy && ++u.attacks % heavy.every === 0) {
+      u.pendingMs = heavy.windupMs;
+      u.pendingMult = heavy.mult;
+      this.counters.heavyAttacks++;
+      this.emit('combat:attack', { attacker: u.uid, target: target.uid, windupMs: heavy.windupMs, heavy: true });
+      return;
+    }
+    u.pendingMs = u.windupMs;
+    u.pendingMult = 1;
     this.emit('combat:attack', { attacker: u.uid, target: target.uid, windupMs: u.windupMs });
+  }
+
+  /** Boss HP eşiği aşıldıysa faz değiştir (Görev 13): statlar, bekleyen saldırı iptali, kükreme beklemesi. */
+  private checkPhase(u: SimUnit): void {
+    const ph = u.phases;
+    const prev = u.phase;
+    while (u.phase < ph.length && u.hp <= u.maxHp * ph[u.phase]!.at) u.phase++;
+    if (u.phase === prev) return;
+    const d = ph[u.phase - 1]!;
+    u.stats = bossPhaseStats(u.baseStats, d);
+    u.intervalMs = attackIntervalMs(u.stats);
+    u.pendingMs = -1;
+    u.pendingMult = 1;
+    u.attacks = 0;
+    if (u.timerMs < d.roarMs) u.timerMs = d.roarMs;
+    this.counters.bossPhases++;
+    this.emit('boss:phase', { uid: u.uid, phase: u.phase, prev, phases: ph.length, hp: u.hp, maxHp: u.maxHp, roarMs: d.roarMs });
   }
 
   /** Yetenek bekleme süreleri; kahraman boştaysa en öncelikli hazır yeteneği başlat. */
@@ -500,7 +558,9 @@ export class Combat {
   }
 
   private applyHit(a: SimUnit, t: SimUnit, skill: ActiveSkillDef | null = null): boolean {
-    const r = rollDamage(a.stats, t.stats.def, a.level, this.rng, skill ? skill.skillMult : 1, this.roll);
+    const mult = skill ? skill.skillMult : a.pendingMult;
+    a.pendingMult = 1;
+    const r = rollDamage(a.stats, t.stats.def, a.level, this.rng, mult, this.roll);
     t.hp = Math.max(0, t.hp - r.amount);
     this.counters.hits++;
     if (r.crit) this.counters.crits++;
@@ -509,7 +569,10 @@ export class Combat {
     if (skill) this.emit('combat:hit', { attacker: a.uid, target: t.uid, amount: r.amount, crit: r.crit, hp: t.hp, skill: skill.id });
     else this.emit('combat:hit', { attacker: a.uid, target: t.uid, amount: r.amount, crit: r.crit, hp: t.hp });
     if (a.side === 'hero') this.lifesteal(r.amount, (a.stats.lifesteal ?? 0) + (skill ? skill.lifesteal : 0));
-    if (t.hp > 0) return false;
+    if (t.hp > 0) {
+      if (t.phases.length) this.checkPhase(t);
+      return false;
+    }
 
     t.alive = false;
     t.pendingMs = -1;
@@ -641,6 +704,11 @@ export class Combat {
       e.boss = boss;
       e.level = this.stage;
       e.stats = enemyStats(id, this.stage, boss);
+      e.baseStats = e.stats;
+      e.phases = boss ? zoneForStage(this.stage).boss.phases : NO_PHASES;
+      e.phase = 0;
+      e.attacks = 0;
+      e.pendingMult = 1;
       e.maxHp = e.stats.hp;
       e.hp = e.maxHp;
       e.alive = true;

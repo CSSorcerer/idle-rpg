@@ -12,6 +12,7 @@ import {
   type KeyframeTrack,
 } from 'three';
 import { RIG_NAME } from '../skinned';
+import { BOSS_CLIPS } from './bossPoses';
 import { HUMANOID_CLIPS } from './humanoidPoses';
 import { QUADRUPED_CLIPS } from './quadrupedPoses';
 import type { ClipDef, PoseKey, Vec3 } from './types';
@@ -125,4 +126,12 @@ let sharedQuad: ClipSet | null = null;
 export function getQuadrupedClips(): ClipSet {
   sharedQuad ??= buildClipSet(QUADRUPED_CLIPS);
   return sharedQuad;
+}
+
+let sharedBoss: ClipSet | null = null;
+
+/** Büyük boss klipleri (Görev 13; humanoid iskeleti + Attack2 / PhaseChange). */
+export function getBossClips(): ClipSet {
+  sharedBoss ??= buildClipSet(BOSS_CLIPS);
+  return sharedBoss;
 }

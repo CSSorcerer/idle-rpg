@@ -123,6 +123,11 @@ export interface UiState {
   farming: Signal<boolean>;
   /** Boss süresinden kalan tam saniye (boss değilse 0). */
   bossSecs: Signal<number>;
+  /** Boss savaşı (Görev 13): boss HP oranı (0..1), mevcut faz (1 tabanlı), toplam faz, faz eşikleri (HP oranı). */
+  bossHp: Signal<number>;
+  bossPhase: Signal<number>;
+  bossPhases: Signal<number>;
+  bossMarks: Signal<readonly number[]>;
   autoEquip: Signal<boolean>;
   quality: Signal<QualityLevel>;
   /** Envanter/ekipman her değiştiğinde artar (bileşenler listeyi kaynaktan yeniden okur). */
@@ -158,6 +163,10 @@ export function createUiState(quality: QualityLevel = 'medium'): UiState {
     boss: signal(false),
     farming: signal(false),
     bossSecs: signal(0),
+    bossHp: signal(1),
+    bossPhase: signal(1),
+    bossPhases: signal(1),
+    bossMarks: signal([]),
     autoEquip: signal(true),
     quality: signal(quality),
     invVersion: signal(0),
@@ -225,6 +234,16 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
     state.farming.value = src.farming;
     state.bossSecs.value = src.isBossStage ? Math.ceil(Math.max(0, src.bossTimerMs) / 1000) : 0;
   };
+  /** Boss aşamasına girilince / dalga başında: tam HP, ilk faz, bölge boss'unun faz eşikleri. */
+  let bossUid = -1;
+  let bossMax = 1;
+  const resetBoss = (): void => {
+    const phases = src.isBossStage ? zoneById(src.zone.id).boss.phases : [];
+    state.bossHp.value = 1;
+    state.bossPhase.value = 1;
+    state.bossPhases.value = phases.length + 1;
+    state.bossMarks.value = phases.map((p) => p.at);
+  };
   const prune = (): void => {
     const card = state.zoneCard.value;
     if (card && card.until <= now()) state.zoneCard.value = null;
@@ -245,6 +264,16 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
   const offs = [
     bus.on('combat:hit', (p) => {
       if (p.target === HERO_UID) state.hp.value = p.hp;
+      else if (p.target === bossUid) state.bossHp.value = Math.max(0, p.hp / bossMax);
+    }),
+    bus.on('combat:spawn', (p) => {
+      if (!p.boss) return;
+      bossUid = p.uid;
+      bossMax = Math.max(1, p.maxHp);
+      batch(resetBoss);
+    }),
+    bus.on('boss:phase', (p) => {
+      if (p.uid === bossUid) state.bossPhase.value = p.phase + 1;
     }),
     bus.on('combat:death', (p) => {
       if (p.side === 'hero') state.hp.value = 0;
@@ -304,7 +333,12 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
         state.zoneCard.value = {
           id: ++cardId,
           name: z.name,
-          sub: beyond ? ZONE_TEXT.beyond(p.stage) : ZONE_TEXT.range(z.firstStage, z.lastStage),
+          sub:
+            z.id === 'boss_arena'
+              ? ZONE_TEXT.special(p.stage)
+              : beyond
+                ? ZONE_TEXT.beyond(p.stage)
+                : ZONE_TEXT.range(z.firstStage, z.lastStage),
           boss: ZONE_TEXT.boss(z.boss.name),
           until: now() + ZONE_TRANSITION.cardMs,
         };

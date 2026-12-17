@@ -11,7 +11,7 @@ import { HERO_KNIGHT } from '../../src/data/characters';
 import { Combat } from '../../src/sim/Combat';
 import { HERO_UID } from '../../src/sim/events';
 import { CombatView } from '../../src/world/CombatView';
-import { ZONES } from '../../src/data/zones';
+import { BOSS_ARENA_ZONE, ZONES } from '../../src/data/zones';
 import { Color, type MeshStandardMaterial } from 'three';
 
 function setup() {
@@ -102,7 +102,8 @@ describe('CombatView olay → görünüm', () => {
     for (const [m, b] of colored) expect(m.color.r).toBeCloseTo(b!.r * tint.r);
     // Orman bölgesine girince boss ölçeği/rengi o bölgeninki.
     bus.emit('combat:death', { uid: 2, side: 'enemy' });
-    step(view, COMBAT_VIEW.corpseFadeStart + COMBAT_VIEW.fadeDuration + 0.3);
+    // Boss cesedi daha uzun kalır (Görev 13).
+    step(view, COMBAT_VIEW.boss.corpseFadeStart + COMBAT_VIEW.fadeDuration + 0.3);
     bus.emit('zone:enter', { zone: 'dark_forest', stage: 11, prev: 'ash_village' });
     bus.emit('combat:spawn', { uid: 4, enemyId: 'skeleton_warrior', slot: 0, maxHp: 10, boss: true });
     expect(view.byUid.get(4)).toBe(v);
@@ -150,6 +151,56 @@ describe('CombatView olay → görünüm', () => {
     const e = view.byUid.get(1)!.object.position;
     const want = Math.atan2(e.x - h.x, e.z - h.z);
     expect(Math.abs(Math.atan2(Math.sin(want - view.hero.rotation.y), Math.cos(want - view.hero.rotation.y)))).toBeLessThan(0.02);
+    view.dispose();
+  });
+
+  it('boss (Görev 13): Kül Tacı görünümü, ağır vuruş → Attack2, boss:phase → PhaseChange + rün parlaması + sarsıntı', () => {
+    const { bus, view, shakes } = setup();
+    bus.emit('zone:enter', { zone: 'boss_arena', stage: 40, prev: 'forgotten_dungeon' });
+    bus.emit('combat:spawn', { uid: 7, enemyId: 'ash_crown', slot: 0, maxHp: 100, boss: true });
+    const v = view.byUid.get(7)!;
+    expect(v.boss).toBe(true);
+    expect(v.object.scale.x).toBeCloseTo(BOSS_ARENA_ZONE.boss.view.scale);
+    expect(v.numberHeight).toBe(COMBAT_VIEW.numberHeight.boss);
+    expect(v.anim.has('Attack2') && v.anim.has('PhaseChange')).toBe(true);
+    expect(v.runes.length).toBeGreaterThan(0);
+    step(view, COMBAT_VIEW.spawnDuration + 0.1);
+    bus.emit('combat:attack', { attacker: 7, target: HERO_UID, windupMs: 650 });
+    expect(v.anim.clip).toBe('Attack1');
+    step(view, 1.5);
+    bus.emit('combat:attack', { attacker: 7, target: HERO_UID, windupMs: 950, heavy: true });
+    expect(v.anim.clip).toBe('Attack2');
+    // Ağır vuruş isabeti → güçlü sarsıntı.
+    shakes.length = 0;
+    bus.emit('combat:hit', { attacker: 7, target: HERO_UID, amount: 50, crit: false, hp: 10 });
+    expect(shakes).toContain(COMBAT_VIEW.boss.heavyShake);
+    step(view, 2);
+    const base = v.runeBase[0]!;
+    shakes.length = 0;
+    bus.emit('boss:phase', { uid: 7, phase: 1, prev: 0, phases: 2, hp: 60, maxHp: 100, roarMs: 1400 });
+    expect(v.anim.clip).toBe('PhaseChange');
+    expect(v.runes[0]!.emissiveIntensity).toBeCloseTo(base * (1 + COMBAT_VIEW.boss.runeBoost));
+    expect(shakes).toContain(COMBAT_VIEW.boss.phaseShake);
+    view.update(0.02);
+    expect(view.vfx.points.geometry.drawRange.count).toBeGreaterThan(0);
+    // Hit, PhaseChange'i kesmez.
+    bus.emit('combat:hit', { attacker: HERO_UID, target: 7, amount: 5, crit: false, hp: 55 });
+    expect(v.anim.clip).toBe('PhaseChange');
+    // Ölüm → ceset boss süresi kadar kalır; yeni spawn'da rün parlaklığı sıfırlanır.
+    bus.emit('combat:death', { uid: 7, side: 'enemy' });
+    step(view, COMBAT_VIEW.corpseFadeStart + 0.2);
+    expect(v.state).toBe('dying');
+    step(view, COMBAT_VIEW.boss.corpseFadeStart + COMBAT_VIEW.fadeDuration);
+    expect(v.state).toBe('free');
+    bus.emit('combat:spawn', { uid: 8, enemyId: 'ash_crown', slot: 0, maxHp: 100, boss: true });
+    expect(view.byUid.get(8)).toBe(v);
+    expect(v.runes[0]!.emissiveIntensity).toBeCloseTo(base);
+    // Bölge boss varyantı (PhaseChange klibi yok) → Hit'e düşer.
+    bus.emit('zone:enter', { zone: 'ash_village', stage: 10, prev: null });
+    bus.emit('combat:spawn', { uid: 9, enemyId: 'grave_soldier', slot: 0, maxHp: 100, boss: true });
+    step(view, 1);
+    bus.emit('boss:phase', { uid: 9, phase: 1, prev: 0, phases: 1, hp: 40, maxHp: 100, roarMs: 900 });
+    expect(view.byUid.get(9)!.anim.clip).toBe('Hit');
     view.dispose();
   });
 

@@ -86,6 +86,15 @@ export interface ArenaDef {
      * nokta ışığı yok — ışık bütçesi; sıcak vurgu ortam panelinden).
      */
     candles?: { count: number; xMin: number; xMax: number; zMin: number; zMax: number; color: number; flame: number; flameIntensity: number };
+    /**
+     * Dikili taşlar (Görev 13): kameranın baktığı yönde (−Z) yarım halka, merkeze dönük; ön yüzde kor
+     * rünler (ayrı emissive InstancedMesh).
+     */
+    monoliths?: { count: number; ring: number; arcDeg: number; height: number; width: number; color: number; rune: number; runeIntensity: number };
+    /** Zemindeki ritüel çember (emissive çıkartma, savaş alanının altında): merkez z, yarıçap. */
+    ritual?: { z: number; radius: number; color: number; intensity: number };
+    /** Gökteki ay diski + hale (sisten etkilenmez): konum, yarıçap. */
+    moon?: { x: number; y: number; z: number; radius: number; color: number; intensity: number };
   };
   /**
    * Savaş düzeni: kahraman konumu ve düşman yuvaları (x, z). Yuva i = sim `combat:spawn.slot` (0 = öndeki,
@@ -322,9 +331,69 @@ export const ARENA_DUNGEON: ArenaDef = {
   camera: CAMERA_RIG_DEFAULT,
 };
 
+/**
+ * Boss Arenası (Görev 13, GAME_DESIGN §7): ritüel arena, kırmızı ay. Koyu bazalt zemin (kırmızımsı derz),
+ * savaş alanının altında kor rengi ritüel çember, arkada yarım halka dikili taşlar (kor rünlü), dipte
+ * kırmızı alevli mumlar; ufukta yükselen dev kırmızı ay. Kırmızı-mor sis, soğuk-kırmızı tek directional.
+ * Kamera biraz yukarı bakar (dev boss + ay kadrajda).
+ */
+export const ARENA_BOSS: ArenaDef = {
+  id: 'boss_arena',
+  seed: 40,
+  background: 0x2a1016,
+  fog: { near: 9, far: 30 },
+  ground: {
+    size: 64,
+    tileMeters: 3,
+    darkenRadius: 6.5,
+    texture: {
+      size: 512,
+      stones: 6,
+      groutWidth: 0.06,
+      stone: 0x3e3436,
+      stoneAlt: 0x302a2e,
+      grout: 0x3a0e0a,
+      moss: 0x2a1418,
+      mossAmount: 0.3,
+      bumpStrength: 2.4,
+    },
+  },
+  hemi: { sky: 0xc08088, ground: 0x2a1410, intensity: 1.0 },
+  sun: {
+    color: 0xffb4a0,
+    intensity: 2.6,
+    elevation: 48,
+    azimuth: 25,
+    shadowExtent: 5,
+    shadowBias: -0.0004,
+    shadowNormalBias: 0.02,
+  },
+  env: {
+    intensity: 0.5,
+    skyTop: 0x180a10,
+    skyHorizon: 0x6a2028,
+    groundColor: 0x160a0a,
+    panels: [
+      { color: 0xff9070, intensity: 6, azimuth: 25, elevation: 48, size: 2.4 },
+      { color: 0xff3020, intensity: 3, azimuth: 180, elevation: 8, size: 3 },
+      { color: 0x8a60ff, intensity: 1.5, azimuth: 20, elevation: 30, size: 2 },
+    ],
+  },
+  props: {
+    monoliths: { count: 9, ring: 8.4, arcDeg: 200, height: 4.2, width: 1.1, color: 0x4a4246, rune: 0xff4020, runeIntensity: 2.2 },
+    ritual: { z: -0.5, radius: 3.7, color: 0xff3a1a, intensity: 0.9 },
+    moon: { x: 3, y: 3.6, z: -40, radius: 5.2, color: 0xff3a28, intensity: 1.2 },
+    candles: { count: 10, xMin: 2, xMax: 5.5, zMin: -7.6, zMax: -5.2, color: 0x6a5a50, flame: 0xff3a1a, flameIntensity: 2.6 },
+    rocks: { count: 12, ringMin: 7, ringMax: 13, scaleMin: 0.25, scaleMax: 0.8, color: 0x3e3638 },
+  },
+  layout: BATTLE_LAYOUT,
+  camera: { ...CAMERA_RIG_DEFAULT, fov: 50, lookOffset: [0, 1.5, -2.0] },
+};
+
 /** Arena kaydı: bölge `arena` kimliği → tanım. */
 export const ARENAS: Record<ArenaId, ArenaDef> = {
   graveyard: ARENA_GRAVEYARD,
   dark_forest: ARENA_DARK_FOREST,
   dungeon: ARENA_DUNGEON,
+  boss_arena: ARENA_BOSS,
 };

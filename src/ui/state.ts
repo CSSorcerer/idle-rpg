@@ -4,7 +4,7 @@
  */
 import { batch, signal, type Signal } from '@preact/signals';
 import { RARITIES, RARITY_DEFS, type SlotId } from '../data/items';
-import { UI_RULES, ZONE_TEXT } from '../data/ui';
+import { ECONOMY_TEXT, UI_RULES, ZONE_TEXT } from '../data/ui';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import type { QualityLevel } from '../render/QualitySettings';
@@ -12,12 +12,14 @@ import type { Inventory, UpgradeResult } from '../sim/inventory';
 import type { Item } from '../sim/items';
 import type { OfflineReward } from '../sim/offline';
 import { HERO_UID } from '../sim/events';
-import { itemName, rarityName } from './format';
+import { formatNum, itemName, rarityName } from './format';
 import { ACTIVE_SKILL_IDS, ACTIVE_SKILLS, type ActiveSkillId, type SkillId } from '../data/skills';
 import type { LearnResult } from '../sim/skills';
 import { ZONE_TRANSITION, type ZoneDef } from '../data/zones';
 import { zoneById } from '../sim/zones';
 import { AUDIO_DEFAULTS, type AudioSettings } from '../data/audio';
+import { isQuestId as isQuestIdStr, type QuestId } from '../data/economy';
+import { dayOf, type Economy, type LoginClaim, type QuestClaim } from '../sim/economy';
 
 /** Sim'in UI'nin okuduğu kısmı (Combat yapısal olarak uyar). */
 export interface UiSource {
@@ -55,6 +57,23 @@ export interface UiCommands {
   resetSkills(): boolean;
   /** Ses ayarlarını değiştir (Görev 16; kısmi güncelleme). */
   setAudio(patch: Partial<AudioSettings>): void;
+  /** Günlük giriş / görev ödülünü al (Görev 17). */
+  claimLogin(): LoginClaim;
+  claimQuest(id: QuestId): QuestClaim;
+}
+
+/** Ekonomi komutları (Görev 17): saat ve altın birimi uygulamadan gelir. */
+export interface EconomyCommands {
+  claimLogin(): LoginClaim;
+  claimQuest(id: QuestId): QuestClaim;
+}
+
+/** UI'nin okuduğu ekonomi görünümü: salt-okunur Economy + saat. */
+export interface EconomySource {
+  readonly econ: Pick<Economy, 'diamonds' | 'quests' | 'loginStatus' | 'questDone' | 'questClaimed' | 'pendingCount'>;
+  now(): number;
+  /** Mevcut aşamanın öldürme altını (ödül önizlemesi). */
+  goldUnit(): number;
 }
 
 export interface CommandTarget {
@@ -69,6 +88,7 @@ export function createCommands(
   setQuality: (q: QualityLevel) => void,
   after?: () => void,
   setAudio: (patch: Partial<AudioSettings>) => void = () => {},
+  econ: EconomyCommands | null = null,
 ): UiCommands {
   const done = <T>(v: T): T => {
     after?.();
@@ -89,6 +109,8 @@ export function createCommands(
     learnSkill: (id) => done(target.learnSkill(id)),
     resetSkills: () => done(target.resetSkills()),
     setAudio: (patch) => setAudio(patch),
+    claimLogin: () => (econ ? done(econ.claimLogin()) : { ok: false, reason: 'claimed' }),
+    claimQuest: (id) => (econ ? done(econ.claimQuest(id)) : { ok: false, reason: 'incomplete' }),
   };
 }
 
@@ -109,7 +131,7 @@ export interface ZoneCard {
   until: number;
 }
 
-export type Tab = 'battle' | 'inventory' | 'skills' | 'settings';
+export type Tab = 'battle' | 'inventory' | 'skills' | 'quests' | 'settings';
 
 export interface UiState {
   hp: Signal<number>;
@@ -153,6 +175,10 @@ export interface UiState {
   cooldowns: Record<ActiveSkillId, Signal<number>>;
   /** Ses ayarları (Görev 16). */
   audio: Signal<AudioSettings>;
+  /** Ekonomi (Görev 17): elmas, alınabilir ödül sayısı (rozet), görev/giriş sürümü (değişince artar). */
+  diamonds: Signal<number>;
+  pendingRewards: Signal<number>;
+  econVersion: Signal<number>;
 }
 
 export function createUiState(quality: QualityLevel = 'medium', audio: AudioSettings = AUDIO_DEFAULTS): UiState {
@@ -189,6 +215,9 @@ export function createUiState(quality: QualityLevel = 'medium', audio: AudioSett
     skillVersion: signal(0),
     cooldowns: { cleave: signal(0), shadowStrike: signal(0), bloodDrain: signal(0) },
     audio: signal({ ...audio }),
+    diamonds: signal(0),
+    pendingRewards: signal(0),
+    econVersion: signal(0),
   };
 }
 
@@ -378,6 +407,53 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
       };
       const list = state.toasts.value;
       state.toasts.value = [...list.slice(Math.max(0, list.length - UI_RULES.toastMax + 1)), toast];
+    }),
+  ];
+  return () => {
+    for (const off of offs) off();
+  };
+}
+
+/**
+ * Ekonomi → sinyaller (Görev 17): elmas, rozet sayısı, sürüm; ödül alınınca bildirim.
+ * Gün dönümü (rozet) ~1 sn'de bir `sim:tick` ile yoklanır.
+ */
+export function connectEconomyUi(bus: EventBus<GameEvents>, state: UiState, src: EconomySource, opts: BridgeOptions = {}): () => void {
+  const now = opts.now ?? (() => performance.now());
+  let toastId = 1_000_000;
+  let ticks = 0;
+  let lastDay = dayOf(src.now());
+  const sync = (): void => {
+    state.diamonds.value = src.econ.diamonds;
+    state.pendingRewards.value = src.econ.pendingCount(src.now());
+    state.econVersion.value++;
+  };
+  batch(sync);
+  const offs = [
+    bus.on('economy:changed', () => batch(sync)),
+    bus.on('quests:changed', () => batch(sync)),
+    bus.on('reward:claim', (p) => {
+      const parts = [p.diamonds > 0 ? `+${formatNum(p.diamonds)} ${ECONOMY_TEXT.diamonds}` : '', p.gold > 0 ? `+${formatNum(p.gold)} ${ECONOMY_TEXT.gold}` : '', p.stones > 0 ? `+${formatNum(p.stones)} ${ECONOMY_TEXT.stones}` : '']
+        .filter(Boolean)
+        .join(' · ');
+      const toast: Toast = {
+        id: ++toastId,
+        text: p.source === 'login' ? ECONOMY_TEXT.loginToast : ECONOMY_TEXT.questToast(isQuestIdStr(p.id) ? ECONOMY_TEXT.quests[p.id].name : p.id),
+        sub: parts,
+        color: ECONOMY_TEXT.toastColor,
+        until: now() + UI_RULES.toastMs,
+      };
+      const list = state.toasts.value;
+      state.toasts.value = [...list.slice(Math.max(0, list.length - UI_RULES.toastMax + 1)), toast];
+      batch(sync);
+    }),
+    bus.on('sim:tick', () => {
+      if (++ticks % 10 !== 0) return;
+      const d = dayOf(src.now());
+      if (d !== lastDay) {
+        lastDay = d;
+        batch(sync);
+      }
     }),
   ];
   return () => {

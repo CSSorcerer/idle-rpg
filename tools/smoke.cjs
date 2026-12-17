@@ -196,6 +196,48 @@ const outDir = process.argv[3] ?? '.';
   await page.click('button[data-tab="battle"]');
   results.audio = { au0, muted, auSave, hiddenState, visibleState, layout: auLayout };
 
+  // Ekonomi (Görev 17): Görevler sekmesi açılır, giriş ödülü alınır (elmas artar), 5 görev satırı görünür,
+  // tamamlanan görev alınır; saat bir gün ileri → yeni giriş ödülü; geri alınınca koruma mesajı.
+  await page.click('button[data-tab="quests"]');
+  await page.waitForSelector('.quests-screen', { timeout: 3000 });
+  const ec0 = await page.evaluate(() => ({
+    diamonds: window.__game.economy.diamonds,
+    hud: document.querySelector('#hud-diamonds').textContent,
+    rows: document.querySelectorAll('.quest').length,
+    days: document.querySelectorAll('.login-day').length,
+    claimable: !document.querySelector('#login-claim').disabled,
+    badge: !!document.querySelector('button[data-tab="quests"] .badge'),
+  }));
+  await page.click('#login-claim');
+  await page.waitForTimeout(150);
+  await page.evaluate(() => window.__game.economy.record('upgrade', 3, Date.now()));
+  await page.waitForTimeout(100);
+  await page.click('.quest[data-quest="forge"] [data-act="claim-quest"]');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${outDir}/smoke-quests.png` });
+  const ec1 = await page.evaluate(() => ({
+    diamonds: window.__game.economy.diamonds,
+    hud: Number(document.querySelector('#hud-diamonds').textContent),
+    claimDisabled: document.querySelector('#login-claim').disabled,
+    forgeClaimed: document.querySelector('.quest[data-quest="forge"]').classList.contains('claimed'),
+    toast: [...document.querySelectorAll('.toast-title')].map((t) => t.textContent),
+  }));
+  const ecLayout = await inViewport();
+  const ec2 = await page.evaluate(async () => {
+    const g = window.__game;
+    g.econClock.offsetMs = 86400000;
+    await new Promise((r) => setTimeout(r, 200));
+    const before = g.economy.diamonds;
+    const r = g.commands.claimLogin();
+    await new Promise((r) => setTimeout(r, 100));
+    g.econClock.offsetMs = 0;
+    g.ui.econVersion.value++;
+    await new Promise((r) => setTimeout(r, 100));
+    return { ok: r.ok, day: r.day, gained: g.economy.diamonds - before, rollback: document.querySelector('#login-claim').textContent, disabled: document.querySelector('#login-claim').disabled, saved: (await g.saves.saveNow()).economy.diamonds };
+  });
+  await page.click('button[data-tab="battle"]');
+  results.economy = { ec0, ec1, ec2, layout: ecLayout };
+
   // Kayıt (Görev 8): kaydet → yenile → altın/CP korunuyor; dönüş ekranı açılır/kapanır.
   const before = await page.evaluate(async () => {
     const g = window.__game;
@@ -207,7 +249,7 @@ const outDir = process.argv[3] ?? '.';
   await page.waitForFunction(() => window.__game && window.__game.loop.tickCount > 0, null, { timeout: 15000 });
   const after = await page.evaluate(() => {
     const g = window.__game;
-    return { gold: g.combat.inventory.gold, cp: g.combat.heroPower, uid: g.combat.loot.nextItemUid, modal: !!document.querySelector('#offline-modal'), skills: JSON.stringify(g.combat.skills.toJSON()), audioMusic: g.audio.settings.music, audioState: g.audio.backend.state };
+    return { gold: g.combat.inventory.gold, cp: g.combat.heroPower, uid: g.combat.loot.nextItemUid, modal: !!document.querySelector('#offline-modal'), skills: JSON.stringify(g.combat.skills.toJSON()), audioMusic: g.audio.settings.music, audioState: g.audio.backend.state, diamonds: g.economy.diamonds };
   });
   await page.evaluate(() => window.__game.grantOffline(3 * 3600 + 12 * 60));
   await page.waitForSelector('#offline-modal', { timeout: 3000 });
@@ -358,8 +400,26 @@ const outDir = process.argv[3] ?? '.';
 
   console.log(JSON.stringify({ results, errors }, null, 1));
   const au = results.audio;
+  const ec = results.economy;
   const ok =
     errors.length === 0 &&
+    ec.ec0.rows === 5 &&
+    ec.ec0.days === 7 &&
+    ec.ec0.claimable === true &&
+    ec.ec0.badge === true &&
+    ec.ec1.diamonds > ec.ec0.diamonds &&
+    ec.ec1.hud === ec.ec1.diamonds &&
+    ec.ec1.claimDisabled === true &&
+    ec.ec1.forgeClaimed === true &&
+    ec.ec1.toast.length > 0 &&
+    ec.ec2.ok === true &&
+    ec.ec2.day === 2 &&
+    ec.ec2.disabled === true &&
+    ec.ec2.saved === ec.ec1.diamonds + ec.ec2.gained &&
+    ec.layout.bad.length === 0 &&
+    ec.layout.small === 0 &&
+    ec.layout.scrollW <= 412 &&
+    results.save.after.diamonds === ec.ec2.saved &&
     au.au0.state === 'running' &&
     ['ash_village', 'boss'].includes(au.au0.music) &&
     au.au0.played > 0 &&

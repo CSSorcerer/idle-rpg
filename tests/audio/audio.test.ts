@@ -152,10 +152,12 @@ describe('olay → sfx eşlemesi', () => {
     for (const r of ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'] as const) {
       bus.emit('loot:drop', { source: 1, item: item(r), outcome: 'stored' }); t();
     }
-    bus.emit('hero:levelup', { level: 2, prev: 1, maxHp: 10, hp: 10, cp: 1 });
+    bus.emit('hero:levelup', { level: 2, prev: 1, maxHp: 10, hp: 10, cp: 1 }); t();
+    bus.emit('reward:claim', { source: 'login', id: 'day1', gold: 1, stones: 0, diamonds: 0 }); t();
+    bus.emit('reward:claim', { source: 'quest', id: 'slayer', gold: 1, stones: 0, diamonds: 5 });
     expect(be.sfx).toEqual([
       'hit', 'crit', 'hurt', 'death', 'heroDeath', 'heavy', 'roar', 'cleave', 'shadowStrike', 'bloodDrain',
-      'lootRare', 'lootRare', 'lootLegendary', 'lootMythic', 'levelup',
+      'lootRare', 'lootRare', 'lootLegendary', 'lootMythic', 'levelup', 'reward', 'reward',
     ]);
     expect(LOOT_SFX.common).toBeUndefined();
   });
@@ -240,7 +242,7 @@ describe('ses ayarları + kayıt', () => {
   });
 
   it('kayıt v4: ayarlar gidip gelir; v3 → v4 varsayılan ayar; bozuk ayar reddedilir', () => {
-    expect(SAVE_VERSION).toBe(4);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(4);
     expect(MIGRATIONS.length).toBe(SAVE_VERSION);
     const c = new Combat({ seed: 5, loot: false });
     const audio = { master: 0.3, music: 0, sfx: 0.75, muted: true };
@@ -250,7 +252,7 @@ describe('ses ayarları + kayıt', () => {
     const v3 = { ...s, version: 3 } as Record<string, unknown>;
     delete v3.settings;
     const m = parseSave(JSON.stringify(v3));
-    expect(m.version).toBe(4);
+    expect(m.version).toBe(SAVE_VERSION);
     expect(m.settings.audio).toEqual(AUDIO_DEFAULTS);
 
     const bad = (settings: unknown) => () => parseSave(JSON.stringify({ ...s, settings }));

@@ -4,7 +4,7 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { AUDIO_TEXT, BOSS_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { AUDIO_TEXT, BOSS_TEXT, ECONOMY_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
 import { zoneForStage } from '../sim/zones';
 import { ZONE_TRANSITION } from '../data/zones';
 import { ACTIVE_SKILLS, PASSIVE_SKILLS, SKILL_BRANCHES, SKILL_TREE, type ActiveSkillId, type PassiveSkillId, type SkillBranch } from '../data/skills';
@@ -14,13 +14,16 @@ import { salvageValue, sellValue } from '../sim/inventory';
 import { itemMainValue, itemUpgradeCost, mainValueAt, plusOf } from '../sim/progression';
 import { formatDelta, formatDuration, formatNum, formatTimer, itemTitle, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
 import { NavIcon, SkillIcon, SlotIcon, type NavIconId } from './icons';
-import { findItem, type Tab, type UiCommands, type UiSource, type UiState } from './state';
+import { findItem, type EconomySource, type Tab, type UiCommands, type UiSource, type UiState } from './state';
+import { ECONOMY_RULES, LOGIN_REWARDS, QUEST_IDS, QUESTS, type QuestId, type RewardDef } from '../data/economy';
+import { dayOf, msToNextDay, resolveReward } from '../sim/economy';
 import './ui.css';
 
 interface Ctx {
   s: UiState;
   src: UiSource;
   cmd: UiCommands;
+  econ: EconomySource;
 }
 
 /** Boss HP barı + faz eşiği çizgileri + "Faz n/m" (Görev 13). */
@@ -39,7 +42,7 @@ function BossBar({ s }: Pick<Ctx, 's'>) {
   );
 }
 
-function Hud({ s, src, cmd }: Ctx) {
+function Hud({ s, src, cmd }: Pick<Ctx, 's' | 'src' | 'cmd'>) {
   const hp = s.hp.value;
   const max = s.maxHp.value;
   const ratio = Math.max(0, Math.min(1, hp / max));
@@ -47,9 +50,15 @@ function Hud({ s, src, cmd }: Ctx) {
   return (
     <div id="hud" class="hud">
       <div class="hud-row">
-        <div class="hud-chip gold" title="Altın">
-          <span class="coin" />
-          <span id="hud-gold">{formatNum(s.gold.value)}</span>
+        <div class="hud-wallet">
+          <div class="hud-chip gold" title="Altın">
+            <span class="coin" />
+            <span id="hud-gold">{formatNum(s.gold.value)}</span>
+          </div>
+          <div class="hud-chip gem" title="Elmas">
+            <span class="gem-ico" />
+            <span id="hud-diamonds">{formatNum(s.diamonds.value)}</span>
+          </div>
         </div>
         <div class={`hud-stage${boss ? ' boss' : ''}`}>
           <div id="hud-zone" class="zone-name">
@@ -497,6 +506,106 @@ function SkillsScreen(ctx: Ctx) {
   );
 }
 
+/** Ödül etiketi: elmas / altın / taş (altın mevcut aşamaya göre). */
+function RewardChips({ r, unit }: { r: RewardDef; unit: number }) {
+  const g = resolveReward(r, unit);
+  return (
+    <span class="reward-chips">
+      {g.diamonds > 0 ? (
+        <span class="rc gem">
+          <span class="gem-ico sm" />
+          {formatNum(g.diamonds)}
+        </span>
+      ) : null}
+      {g.gold > 0 ? (
+        <span class="rc">
+          <span class="coin sm" />
+          {formatNum(g.gold)}
+        </span>
+      ) : null}
+      {g.stones > 0 ? (
+        <span class="rc">
+          <span class="stone-ico" />
+          {formatNum(g.stones)}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+const hm = (ms: number): string => {
+  const m = Math.max(0, Math.ceil(ms / 60000));
+  return `${Math.floor(m / 60)} sa ${m % 60} dk`;
+};
+
+/** Görevler paneli (Görev 17): 7 günlük giriş takvimi + 5 günlük görev. */
+function QuestsScreen({ s, cmd, econ }: Ctx) {
+  s.econVersion.value; // ekonomi değişince yeniden çiz
+  s.stage.value; // altın önizlemesi aşamaya bağlı
+  const T = ECONOMY_TEXT;
+  const now = econ.now();
+  const e = econ.econ;
+  const unit = econ.goldUnit();
+  const st = e.loginStatus(now);
+  const fresh = dayOf(now) > e.quests.date; // gün döndü, görevler henüz sıfırlanmadı → görünümde sıfır
+  return (
+    <div class="sheet quests-screen">
+      <div class="sheet-head">
+        <span>{T.loginTitle}</span>
+        <span class="muted small">{T.resetIn(hm(msToNextDay(now)))}</span>
+      </div>
+      <div id="login-cal" class="login-cal">
+        {LOGIN_REWARDS.map((r, i) => {
+          const done = i < st.filled;
+          const today = i === st.current && (st.claimable || st.claimedToday);
+          return (
+            <div key={i} class={`login-day${done ? ' done' : ''}${today ? ' today' : ''}${i === ECONOMY_RULES.loginCycle - 1 ? ' big' : ''}`} data-day={i + 1}>
+              <span class="login-day-n">{T.day(i + 1)}</span>
+              <RewardChips r={r} unit={unit} />
+              {done ? <span class="login-check">✓</span> : null}
+            </div>
+          );
+        })}
+      </div>
+      <button id="login-claim" class="btn primary wide" disabled={!st.claimable} onClick={() => cmd.claimLogin()}>
+        {st.claimable ? `${T.claim} · ${T.day(st.current + 1)}` : st.rollback ? T.rollback : T.tomorrow}
+      </button>
+      <div class="sheet-head quests-head">
+        <span>{T.questsTitle}</span>
+      </div>
+      <div class="quest-list">
+        {QUEST_IDS.map((id: QuestId) => {
+          const q = QUESTS[id];
+          const prog = fresh ? 0 : e.quests.progress[id];
+          const claimed = !fresh && e.questClaimed(id);
+          const done = prog >= q.target;
+          const txt = T.quests[id];
+          return (
+            <div key={id} class={`quest${claimed ? ' claimed' : done ? ' done' : ''}`} data-quest={id}>
+              <div class="quest-main">
+                <div class="quest-top">
+                  <span class="quest-name">{txt.name}</span>
+                  <RewardChips r={q.reward} unit={unit} />
+                </div>
+                <div class="quest-desc muted">{txt.desc(q.target)}</div>
+                <div class="quest-bar" role="progressbar" aria-valuenow={prog} aria-valuemax={q.target}>
+                  <div class="quest-fill" style={{ transform: `scaleX(${Math.min(1, prog / q.target)})` }} />
+                  <span class="quest-count">
+                    {formatNum(prog)}/{formatNum(q.target)}
+                  </span>
+                </div>
+              </div>
+              <button class="btn quest-btn primary" data-act="claim-quest" disabled={!done || claimed} onClick={() => cmd.claimQuest(id)}>
+                {claimed ? T.claimed : T.claim}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Dönüş ekranı (Görev 8): ödül yüklemede uygulanmıştır; "Topla" yalnızca özeti kapatır. */
 function OfflineModal({ s }: Ctx) {
   const r = s.offline.value;
@@ -568,6 +677,7 @@ const TABS: { id: Tab; label: string; icon: NavIconId }[] = [
   { id: 'battle', label: 'Savaş', icon: 'battle' },
   { id: 'inventory', label: 'Envanter', icon: 'inventory' },
   { id: 'skills', label: 'Yetenek', icon: 'skills' },
+  { id: 'quests', label: ECONOMY_TEXT.tab, icon: 'quests' },
   { id: 'settings', label: 'Ayarlar', icon: 'settings' },
 ];
 
@@ -591,6 +701,7 @@ function Nav({ s }: Ctx) {
           <span>{t.label}</span>
           {t.id === 'inventory' && full ? <span class="badge">!</span> : null}
           {t.id === 'skills' && s.skillPoints.value > 0 ? <span class="badge pts">{s.skillPoints.value}</span> : null}
+          {t.id === 'quests' && s.pendingRewards.value > 0 ? <span class="badge pts">{s.pendingRewards.value}</span> : null}
         </button>
       ))}
     </nav>
@@ -606,6 +717,7 @@ function App(ctx: Ctx) {
       <Toasts {...ctx} />
       {tab === 'inventory' ? <InventoryScreen {...ctx} /> : null}
       {tab === 'skills' ? <SkillsScreen {...ctx} /> : null}
+      {tab === 'quests' ? <QuestsScreen {...ctx} /> : null}
       {tab === 'settings' ? <SettingsScreen {...ctx} /> : null}
       <Nav {...ctx} />
       <OfflineModal {...ctx} />
@@ -614,11 +726,11 @@ function App(ctx: Ctx) {
 }
 
 /** UI'yi `root` içine bağla. Döner: kaldırma fonksiyonu. */
-export function mountUi(root: HTMLElement, s: UiState, src: UiSource, cmd: UiCommands): () => void {
+export function mountUi(root: HTMLElement, s: UiState, src: UiSource, cmd: UiCommands, econ: EconomySource): () => void {
   const host = document.createElement('div');
   host.id = 'ui-app';
   root.appendChild(host);
-  render(<App s={s} src={src} cmd={cmd} />, host);
+  render(<App s={s} src={src} cmd={cmd} econ={econ} />, host);
   return () => {
     render(null, host);
     host.remove();

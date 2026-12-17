@@ -25,6 +25,9 @@ import { AudioDirector } from './audio/AudioDirector';
 import { WebAudioBackend } from './audio/WebAudioBackend';
 import { sanitizeAudio } from './audio/settings';
 import { AUDIO_RULES, type AudioSettings } from './data/audio';
+import { Economy, trackEconomy } from './sim/economy';
+import { killGold } from './sim/loot';
+import { connectEconomyUi } from './ui/state';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -107,6 +110,17 @@ audio.connect(bus);
 saves.settings = () => ({ audio: { ...audioSettings } });
 let audioSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Ekonomi (Görev 17): elmas + günlük giriş + günlük görevler. Saat dışarıdan (Date.now); kayıtta (v5).
+// Debug: ?debug ile `__game.econClock.offsetMs` saati ileri/geri kaydırır (gün dönümü / saat geri alma testi).
+const econClock = { offsetMs: 0 };
+const econNow = (): number => Date.now() + econClock.offsetMs;
+const economy = new Economy(loaded.save?.economy, emit);
+economy.rollover(econNow());
+trackEconomy((k, fn) => bus.on(k, fn), economy, econNow);
+saves.economy = () => economy.toJSON();
+const goldUnit = (): number => killGold(Math.max(1, combat.stage), false);
+const saveSoon = (): void => void saves.saveNow(combat).catch(() => {});
+
 // UI (Görev 7, TD-04): bus → sinyaller; komutlar tek arayüzden sim'e.
 const uiState = createUiState(initialQuality, audioSettings);
 connectUi(bus, uiState, combat);
@@ -124,8 +138,22 @@ const commands = createCommands(
     uiState.autoEquip.value = combat.inventory.autoEquip;
   },
   setAudio,
+  {
+    claimLogin: () => {
+      const r = economy.claimLogin(econNow(), goldUnit(), combat.inventory);
+      if (r.ok) saveSoon();
+      return r;
+    },
+    claimQuest: (id) => {
+      const r = economy.claimQuest(id, econNow(), goldUnit(), combat.inventory);
+      if (r.ok) saveSoon();
+      return r;
+    },
+  },
 );
-mountUi(ui, uiState, combat, commands);
+const econSource = { econ: economy, now: econNow, goldUnit };
+connectEconomyUi(bus, uiState, econSource);
+mountUi(ui, uiState, combat, commands, econSource);
 
 // Çevrimdışı ödül (TD-06): yüklemede (son kayıttan beri) ve sekme arka planda kalınca (loop:overflow).
 let pendingOfflineMs = 0;
@@ -139,7 +167,8 @@ const grantOffline = (ms: number): void => {
   pendingOfflineMs = 0;
   if (est.kills === 0) return;
   uiState.offline.value = applyOffline(est, combat.inventory, combat.loot, combat);
-  void saves.saveNow(combat).catch(() => {});
+  economy.recordOffline(est.kills, econNow());
+  saveSoon();
 };
 if (loaded.save) grantOffline(offlineElapsedMs(loaded.save.savedAt, Date.now()));
 saves.start(combat);
@@ -180,7 +209,7 @@ loop.start();
 if (!debug) stats.el.style.display = 'none';
 if (debug) {
   (window as unknown as { __game: unknown }).__game = {
-    renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition,
+    renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition, economy, econClock,
     audio: { director: audio, backend: audioBackend, setAudio, get settings() { return audioSettings; } },
     /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
     grantOffline: (sec: number) => grantOffline(sec * 1000),

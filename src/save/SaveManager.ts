@@ -7,6 +7,7 @@ import type { Combat } from '../sim/Combat';
 import { defaultSettings, parseSave, type SaveData, type SaveSettings } from './schema';
 import { snapshot } from './serialize';
 import type { KvStore } from './storage';
+import { defaultEconomy, type EconomyState } from '../sim/economy';
 
 export interface LoadResult {
   save: SaveData | null;
@@ -26,6 +27,8 @@ export class SaveManager {
   enabled = true;
   /** Combat dışı ayarların kaynağı (Görev 16: ses ayarları). */
   settings: () => SaveSettings = defaultSettings;
+  /** Ekonomi durumunun kaynağı (Görev 17). */
+  economy: () => EconomyState = defaultEconomy;
 
   constructor(store: KvStore, now: () => number = () => Date.now()) {
     this.store = store;
@@ -50,7 +53,7 @@ export class SaveManager {
   /** Anlık kayıt. Döner: yazılan veri (kapalıysa null). */
   async saveNow(c: Combat | null = this.source): Promise<SaveData | null> {
     if (!this.enabled || !c) return null;
-    const data = snapshot(c, this.now(), this.settings());
+    const data = snapshot(c, this.now(), this.settings(), this.economy());
     await this.store.set(SAVE_RULES.key, JSON.stringify(data));
     this.lastSavedAt = data.savedAt;
     return data;

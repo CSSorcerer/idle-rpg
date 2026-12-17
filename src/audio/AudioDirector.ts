@@ -5,7 +5,7 @@
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import { HERO_UID } from '../sim/events';
-import { AUDIO_RULES, LOOT_SFX, SFX, SFX_IDS, SKILL_SFX, ZONE_MUSIC, type MusicId, type SfxId } from '../data/audio';
+import { AUDIO_RULES, LOOT_SFX, REWARD_SFX, SFX, SFX_IDS, SKILL_SFX, ZONE_MUSIC, type MusicId, type SfxId } from '../data/audio';
 import type { ZoneId } from '../data/zones';
 import { SfxLimiter, type LimitRule } from './limiter';
 import { channelGains, type AudioSettings } from './settings';
@@ -61,6 +61,7 @@ export class AudioDirector {
       if (id) this.sfx(id);
     });
     on('hero:levelup', () => this.sfx('levelup'));
+    on('reward:claim', (p) => this.sfx(REWARD_SFX[p.source]));
     on('zone:enter', (p) => {
       this.zone = p.zone;
       this.boss = false;

@@ -318,3 +318,31 @@ describe('UI boss (Görev 13)', () => {
   });
 });
 
+
+describe('ekonomi köprüsü (Görev 17)', () => {
+  it('giriş ödülü alınınca elmas/rozet sinyalleri + bildirim; komut ekonomiye gider', async () => {
+    const { Economy } = await import('../../src/sim/economy');
+    const { connectEconomyUi } = await import('../../src/ui/state');
+    const { LOGIN_REWARDS } = await import('../../src/data/economy');
+    const { ECONOMY_TEXT } = await import('../../src/data/ui');
+    const { bus, combat, state, setClock } = setup();
+    setClock(0);
+    const econ = new Economy(undefined, (t, p) => bus.emit(t, p as never));
+    const now = () => 1_700_000_000_000;
+    connectEconomyUi(bus, state, { econ, now, goldUnit: () => 10 }, { now: () => 0 });
+    expect(state.pendingRewards.value).toBe(1);
+    const cmd = createCommands(combat, () => {}, undefined, undefined, {
+      claimLogin: () => econ.claimLogin(now(), 10, combat.inventory),
+      claimQuest: (id) => econ.claimQuest(id, now(), 10, combat.inventory),
+    });
+    const gold0 = combat.inventory.gold;
+    expect(cmd.claimLogin().ok).toBe(true);
+    expect(combat.inventory.gold).toBe(gold0 + (LOGIN_REWARDS[0]!.goldKills ?? 0) * 10);
+    expect(state.pendingRewards.value).toBe(0);
+    expect(state.toasts.value.at(-1)!.text).toBe(ECONOMY_TEXT.loginToast);
+    econ.addDiamonds(12);
+    expect(state.diamonds.value).toBe(econ.diamonds);
+    expect(econ.diamonds).toBe(12 + (LOGIN_REWARDS[0]!.diamonds ?? 0));
+    expect(cmd.claimQuest('slayer').ok).toBe(false);
+  });
+});

@@ -200,6 +200,7 @@ export class Inventory {
     item.plus = plusOf(item) + 1;
     if (slot) this.onGearChange?.(slot, item);
     this.changed();
+    this.emit('item:upgrade', { uid, plus: item.plus });
     return 'ok';
   }
 
@@ -221,6 +222,13 @@ export class Inventory {
   addGold(n: number): void {
     if (n === 0) return;
     this.gold += n;
+    this.changed();
+  }
+
+  /** Taş ekle (Görev 17: giriş/görev ödülü). */
+  addStones(n: number): void {
+    if (!(n > 0)) return;
+    this.stones += n;
     this.changed();
   }
 

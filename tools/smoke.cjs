@@ -275,6 +275,21 @@ const outDir = process.argv[3] ?? '.';
     return { events: g.phaseEvents.slice(), text: document.querySelector('#hud-boss-phase')?.textContent ?? '', clip: v ? v.anim.clip : null, glow: v ? v.phase : -1 };
   });
   results.boss = { boss, phase };
+
+  // Nadirlik VFX (Görev 14): debug ile eşya ver → düşme sütunu + aura + Mythic rün shader'ı.
+  await zonePage.goto(`${base}?debug&stage=3&seed=4`);
+  await zonePage.waitForFunction(() => window.__game && window.__game.view.byUid.size > 0, null, { timeout: 15000 });
+  await zonePage.evaluate(() => {
+    window.__game.giveItem('legendary', 'chest');
+    window.__game.giveItem('mythic', 'weapon');
+  });
+  await zonePage.waitForTimeout(600);
+  await zonePage.screenshot({ path: `${outDir}/smoke-rarity.png` });
+  const rarity = await zonePage.evaluate(() => {
+    const r = window.__game.view.rarity;
+    return { beams: r.beamCount, aura: r.auraRarity, auraVisible: r.aura.visible, mythic: r.mythicActive, particles: r.particles.drawCount, calls: window.__game.renderer.three.info.render.calls };
+  });
+  results.rarity = rarity;
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
@@ -357,7 +372,12 @@ const outDir = process.argv[3] ?? '.';
     boss.layout <= 412 &&
     phase.events[0] >= 1 &&
     phase.text === `Faz ${phase.events[phase.events.length - 1] + 1}/3` &&
-    phase.glow >= 1;
+    phase.glow >= 1 &&
+    rarity.beams === 2 &&
+    rarity.aura === 'mythic' &&
+    rarity.auraVisible &&
+    rarity.mythic &&
+    rarity.particles > 0;
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAIL');
   process.exit(ok ? 0 : 1);
 })();

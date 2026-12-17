@@ -3,6 +3,7 @@
 _Son güncelleme: 2026-12-17 · Oturum 23 (Görev 22 — ROADMAP'in son kod görevi)_
 
 ## Mevcut durum
+- **Birleştirme (2026-12-17):** PR #2–#24 `main`e merge commit ile birleşti (`main` = 14977cb). `main`de `npm run build` OK, `npm test` 404/404; CI (build + android) yeşil. **Pages yayını yok:** Deploy Pages `build` işi başarılı, `deploy` işi iki denemede de 404 "Ensure GitHub Pages has been enabled" — Pages kaynağı "GitHub Actions" seçilmemiş (kullanıcı ayarı). Depo herkese açık; varsayılan dal hâlâ `claude/architecture-plan`.
 - Çalışan iskelet: Vite 8 + TS 7 (strict) + three 0.187 (sabit) + preact 11 / @preact/signals 2 (UI, Görev 7) + vitest 5.
 - `core/GameLoop` (10 Hz sabit adım, 5 sn birikim sınırı, taşma `loop:overflow` olayıyla bildirilir, sekme gizliyken rAF durur), `core/EventBus` (tipli), `core/events.ts` (olay haritası).
 - `render/Renderer` (WebGL2 zorunlu, sRGB, ACES, resize, kalite uygulama), `render/QualitySettings` (TD-10 ön ayarları).

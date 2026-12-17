@@ -1,0 +1,323 @@
+/**
+ * Humanoid anahtar pozları (veri). Tüm humanoidler bu klipleri paylaşır (ART_ASSETS §4).
+ * Açılar derece; yön kılavuzu: ./types.ts.
+ */
+import type { BoneName } from '../humanoid/skeleton';
+import type { ClipDef, Vec3 } from './types';
+
+type Pose = Partial<Record<BoneName, Vec3>>;
+
+/** Savaş duruşu: dizler hafif bükük, kılıç kolu hafif önde. */
+const STANCE: Pose = {
+  spine: [4, 0, 0],
+  chest: [2, -4, 0],
+  head: [-4, 4, 0],
+  thigh_L: [-12, 0, 3],
+  shin_L: [20, 0, 0],
+  foot_L: [-8, 0, 0],
+  thigh_R: [-4, 0, -3],
+  shin_R: [14, 0, 0],
+  foot_R: [-10, 0, 0],
+  arm_L: [-6, 0, 4],
+  forearm_L: [-22, 0, 0],
+  arm_R: [-14, 0, -4],
+  forearm_R: [-30, 0, 0],
+  hand_R: [0, 0, 0],
+};
+const STANCE_RIG: Vec3 = [0, -0.02, 0];
+
+export const HUMANOID_CLIPS: readonly ClipDef[] = [
+  {
+    name: 'Idle',
+    duration: 2.4,
+    loop: true,
+    keys: [
+      { t: 0, bones: STANCE, rigPos: STANCE_RIG },
+      {
+        t: 1.2,
+        bones: {
+          ...STANCE,
+          spine: [5, 0, 0],
+          chest: [-1, -5, 0],
+          head: [-2, 3, 0],
+          arm_L: [-6, 0, 7],
+          arm_R: [-15, 0, -6],
+          forearm_L: [-26, 0, 0],
+          shin_L: [23, 0, 0],
+          shin_R: [17, 0, 0],
+        },
+        rigPos: [0, -0.03, 0],
+      },
+    ],
+  },
+  {
+    name: 'Run',
+    duration: 0.72,
+    loop: true,
+    mirrorHalf: true,
+    keys: [
+      // Sol ayak önde yere basıyor, sağ kol önde.
+      {
+        t: 0,
+        bones: {
+          hips: [0, 8, 0],
+          spine: [10, -4, 0],
+          chest: [6, -8, 0],
+          head: [-12, 6, 0],
+          thigh_L: [-42, 0, 0],
+          shin_L: [18, 0, 0],
+          foot_L: [-12, 0, 0],
+          thigh_R: [22, 0, 0],
+          shin_R: [50, 0, 0],
+          foot_R: [24, 0, 0],
+          arm_L: [34, 0, 6],
+          forearm_L: [-50, 0, 0],
+          arm_R: [-38, 0, -6],
+          forearm_R: [-62, 0, 0],
+        },
+        rigPos: [0, -0.04, 0],
+      },
+      // Basma: ağırlık sol bacakta, sağ diz öne çekiliyor.
+      {
+        t: 0.09,
+        bones: {
+          hips: [0, 4, 0],
+          spine: [12, -2, 0],
+          chest: [6, -4, 0],
+          head: [-14, 3, 0],
+          thigh_L: [-14, 0, 0],
+          shin_L: [34, 0, 0],
+          foot_L: [-18, 0, 0],
+          thigh_R: [-14, 0, 0],
+          shin_R: [100, 0, 0],
+          foot_R: [20, 0, 0],
+          arm_L: [14, 0, 6],
+          forearm_L: [-60, 0, 0],
+          arm_R: [-16, 0, -6],
+          forearm_R: [-70, 0, 0],
+        },
+        rigPos: [0, -0.07, 0],
+      },
+      // İtiş + havada: sol bacak geride, sağ diz önde yüksek.
+      {
+        t: 0.2,
+        bones: {
+          hips: [0, -2, 0],
+          spine: [12, 1, 0],
+          chest: [6, 2, 0],
+          head: [-14, -1, 0],
+          thigh_L: [20, 0, 0],
+          shin_L: [24, 0, 0],
+          foot_L: [20, 0, 0],
+          thigh_R: [-46, 0, 0],
+          shin_R: [70, 0, 0],
+          foot_R: [-4, 0, 0],
+          arm_L: [-10, 0, 6],
+          forearm_L: [-62, 0, 0],
+          arm_R: [10, 0, -6],
+          forearm_R: [-56, 0, 0],
+        },
+        rigPos: [0, 0.03, 0],
+      },
+    ],
+  },
+  {
+    name: 'Attack1',
+    duration: 0.9,
+    loop: false,
+    keys: [
+      { t: 0, bones: STANCE, rigPos: STANCE_RIG },
+      // Kurulma: kılıç sağ omuzun üstünde, gövde sağa dönük ve geride.
+      {
+        t: 0.3,
+        bones: {
+          ...STANCE,
+          spine: [-4, -14, 0],
+          chest: [-8, -22, 0],
+          head: [-4, 26, 0],
+          thigh_L: [-22, 0, 4],
+          shin_L: [16, 0, 0],
+          foot_L: [6, 0, 0],
+          thigh_R: [8, 0, -4],
+          shin_R: [24, 0, 0],
+          foot_R: [-20, 0, 0],
+          arm_L: [-40, 0, 18],
+          forearm_L: [-30, 0, 0],
+          arm_R: [-150, 20, -30],
+          forearm_R: [-70, 0, 0],
+          hand_R: [-20, 0, 0],
+        },
+        rigPos: [0, -0.04, -0.04],
+      },
+      // Vuruş: çapraz aşağı kesiş, öne adım.
+      {
+        t: 0.42,
+        bones: {
+          ...STANCE,
+          spine: [18, 14, 0],
+          chest: [14, 22, 0],
+          head: [-14, -24, 0],
+          thigh_L: [-38, 0, 4],
+          shin_L: [32, 0, 0],
+          foot_L: [6, 0, 0],
+          thigh_R: [18, 0, -4],
+          shin_R: [20, 0, 0],
+          foot_R: [-10, 0, 0],
+          arm_L: [20, 0, 22],
+          forearm_L: [-20, 0, 0],
+          arm_R: [-40, 30, 10],
+          forearm_R: [-12, 0, 0],
+          hand_R: [30, 0, 0],
+        },
+        rigPos: [0, -0.08, 0.14],
+      },
+      // Takip: kılıç aşağıda, gövde tutuyor.
+      {
+        t: 0.56,
+        bones: {
+          ...STANCE,
+          spine: [16, 10, 0],
+          chest: [10, 16, 0],
+          head: [-12, -18, 0],
+          thigh_L: [-34, 0, 4],
+          shin_L: [32, 0, 0],
+          foot_L: [4, 0, 0],
+          thigh_R: [16, 0, -4],
+          shin_R: [22, 0, 0],
+          foot_R: [-10, 0, 0],
+          arm_L: [14, 0, 20],
+          forearm_L: [-24, 0, 0],
+          arm_R: [-20, 34, 16],
+          forearm_R: [-16, 0, 0],
+          hand_R: [36, 0, 0],
+        },
+        rigPos: [0, -0.08, 0.12],
+      },
+      { t: 0.9, bones: STANCE, rigPos: STANCE_RIG },
+    ],
+  },
+  {
+    name: 'Hit',
+    duration: 0.5,
+    loop: false,
+    keys: [
+      { t: 0, bones: STANCE, rigPos: STANCE_RIG },
+      // Önden darbe: geriye savrulma, kollar açılır.
+      {
+        t: 0.08,
+        bones: {
+          ...STANCE,
+          spine: [-10, 6, 0],
+          chest: [-16, 8, 4],
+          head: [-22, -10, 6],
+          thigh_L: [-4, 0, 4],
+          shin_L: [14, 0, 0],
+          thigh_R: [6, 0, -4],
+          shin_R: [26, 0, 0],
+          arm_L: [-30, 0, 34],
+          forearm_L: [-40, 0, 0],
+          arm_R: [-30, 0, -28],
+          forearm_R: [-40, 0, 0],
+        },
+        rigPos: [0, -0.03, -0.08],
+      },
+      {
+        t: 0.22,
+        bones: {
+          ...STANCE,
+          spine: [10, 2, 0],
+          chest: [6, 0, 0],
+          head: [4, 0, 0],
+          shin_L: [28, 0, 0],
+          shin_R: [24, 0, 0],
+        },
+        rigPos: [0, -0.05, -0.1],
+      },
+      { t: 0.5, bones: STANCE, rigPos: STANCE_RIG },
+    ],
+  },
+  {
+    name: 'Death',
+    duration: 1.7,
+    loop: false,
+    hold: true,
+    keys: [
+      { t: 0, bones: STANCE, rigPos: STANCE_RIG },
+      // Darbe.
+      {
+        t: 0.12,
+        bones: {
+          ...STANCE,
+          spine: [-12, 6, 0],
+          chest: [-16, 8, 0],
+          head: [-24, -8, 0],
+          arm_L: [-30, 0, 30],
+          arm_R: [-30, 0, -30],
+        },
+        rigPos: [0, -0.03, -0.06],
+      },
+      // Dizler çöker, gövde öne düşer.
+      {
+        t: 0.55,
+        bones: {
+          spine: [18, 0, 0],
+          chest: [16, -6, 0],
+          head: [24, 8, 0],
+          thigh_L: [-56, 0, 6],
+          shin_L: [104, 0, 0],
+          foot_L: [-30, 0, 0],
+          thigh_R: [-44, 0, -6],
+          shin_R: [96, 0, 0],
+          foot_R: [-30, 0, 0],
+          arm_L: [-10, 0, 10],
+          forearm_L: [-20, 0, 0],
+          arm_R: [-20, 0, -6],
+          forearm_R: [-30, 0, 0],
+        },
+        rigPos: [0, -0.3, -0.06],
+      },
+      // Sırt üstü devrilme (rig ayak tabanında döner).
+      {
+        t: 1.15,
+        bones: {
+          spine: [-6, 0, 0],
+          chest: [-4, -6, 0],
+          head: [-10, 20, 0],
+          thigh_L: [-26, 0, 8],
+          shin_L: [40, 0, 0],
+          foot_L: [10, 0, 0],
+          thigh_R: [-14, 0, -8],
+          shin_R: [24, 0, 0],
+          foot_R: [10, 0, 0],
+          arm_L: [-20, 0, 60],
+          forearm_L: [-20, 0, 0],
+          arm_R: [-40, 0, -50],
+          forearm_R: [-14, 0, 0],
+        },
+        rigPos: [0, 0.16, -0.12],
+        rigRot: [-86, 0, 0],
+      },
+      // Yerleşme.
+      {
+        t: 1.7,
+        bones: {
+          spine: [-4, 0, 0],
+          chest: [-2, -6, 0],
+          head: [-6, 32, 0],
+          thigh_L: [-18, 0, 10],
+          shin_L: [30, 0, 0],
+          foot_L: [16, 0, 0],
+          thigh_R: [-6, 0, -8],
+          shin_R: [12, 0, 0],
+          foot_R: [16, 0, 0],
+          arm_L: [-10, 0, 68],
+          forearm_L: [-10, 0, 0],
+          arm_R: [-30, 0, -58],
+          forearm_R: [-8, 0, 0],
+        },
+        rigPos: [0, 0.14, -0.12],
+        rigRot: [-90, 0, 0],
+      },
+    ],
+  },
+];

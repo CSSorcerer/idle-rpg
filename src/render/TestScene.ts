@@ -17,11 +17,13 @@ import {
 } from 'three';
 import { ENEMY_GRAVE_SOLDIER, HERO_KNIGHT } from '../data/characters';
 import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
+import { AnimationController } from '../entities/AnimationController';
 
 export interface TestScene {
   scene: Scene;
   camera: PerspectiveCamera;
   sun: DirectionalLight;
+  anims: AnimationController[];
   update: (frameMs: number) => void;
 }
 
@@ -69,18 +71,50 @@ export function createTestScene(): TestScene {
   const turntable = new Group();
   for (const c of chars) turntable.add(c);
   scene.add(turntable);
-  const spin = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('spin');
+  const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+  const spin = params.get('spin');
   const fixedYaw = spin === null ? null : Number(spin);
   let yaw = 0;
+
+  // Görev 2b: her karakter farklı klip. ?anim=<Klip>&at=<sn> → hepsi o klipte, o anda donar.
+  const anims = chars.map((c) => new AnimationController(c));
+  const [heroAc, runAc, hitAc] = anims as [AnimationController, AnimationController, AnimationController];
+  runAc.setBase('Run', 0);
+  const forced = params.get('anim');
+  const frozen = forced !== null && heroAc.has(forced);
+  if (frozen) {
+    const at = Number(params.get('at') ?? 0);
+    for (const a of anims) a.pose(forced, Number.isFinite(at) ? at : 0);
+  }
+  let demoT = 0;
+  let hitCount = 0;
+  let deadTicks = 0;
 
   return {
     scene,
     camera,
     sun,
+    anims,
     update(frameMs: number): void {
+      const dt = Math.min(frameMs, 100) * 0.001;
       if (fixedYaw !== null && Number.isFinite(fixedYaw)) yaw = fixedYaw;
-      else yaw += 0.35 * frameMs * 0.001;
+      else yaw += 0.35 * dt;
       for (const c of chars) c.rotation.y = yaw;
+      if (frozen) return;
+      // Demo: kahraman 2.4 sn'de bir saldırır; sağdaki düşman 1.6 sn'de bir darbe alır, 4. darbede ölür.
+      const prev = demoT;
+      demoT += dt;
+      if (Math.floor(demoT / 2.4) !== Math.floor(prev / 2.4)) heroAc.play('Attack1');
+      if (Math.floor(demoT / 1.6) !== Math.floor(prev / 1.6)) {
+        if (hitAc.isLocked) {
+          if (++deadTicks >= 2) {
+            deadTicks = 0;
+            hitAc.revive();
+          }
+        }
+        else hitAc.play(++hitCount % 4 === 0 ? 'Death' : 'Hit');
+      }
+      for (const a of anims) a.update(dt);
     },
   };
 }

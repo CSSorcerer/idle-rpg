@@ -121,18 +121,58 @@ const outDir = process.argv[3] ?? '.';
   prog.post = post;
   results.progress = prog;
 
+  // Yetenekler (Görev 10): sekmede öğren → puan azalır + CP artar; savaşta skill:cast + VFX karesi.
+  if (await page.$('.detail')) await page.click('.detail .close');
+  await page.evaluate(() => {
+    const g = window.__game;
+    g.skillCasts = [];
+    g.bus.on('skill:cast', (p) => g.skillCasts.push(p.skill));
+    // Seviye 6'ya kadar XP (pasiflerin ikinci kademesi açılsın).
+    while (g.combat.hero.level < 6) g.combat.gainXp(g.combat.heroXpNext - g.combat.heroXp);
+  });
+  await page.click('button[data-tab="skills"]');
+  await page.waitForSelector('.skills-screen', { timeout: 3000 });
+  const sk0 = await page.evaluate(() => ({ pts: window.__game.combat.skillPoints, cp: window.__game.combat.heroPower, uiPts: Number(document.querySelector('#skill-points').textContent) }));
+  await page.click('.skill-node[data-skill="cleave"] [data-act="learn"]');
+  await page.waitForTimeout(120);
+  await page.click('.skill-node[data-skill="bladeMastery"] [data-act="learn"]');
+  await page.waitForTimeout(120);
+  await page.click('.skill-node[data-skill="shadowStrike"] [data-act="learn"]');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${outDir}/smoke-skills.png` });
+  const sk1 = await page.evaluate(() => ({
+    pts: window.__game.combat.skillPoints,
+    cp: window.__game.combat.heroPower,
+    uiCp: window.__game.ui.cp.value,
+    uiPts: Number(document.querySelector('#skill-points').textContent),
+    ranks: window.__game.combat.skills.toJSON(),
+  }));
+  const skLayout = await inViewport();
+  await page.click('button[data-tab="battle"]');
+  await page.waitForFunction(() => window.__game.skillCasts.length > 0 && document.querySelector('#hud-skills'), null, { timeout: 20000 });
+  // VFX karesi: parçacıklar çizilirken yakala.
+  await page.waitForFunction(() => window.__game.view.vfx.drawCount > 25, null, { timeout: 20000, polling: 16 });
+  await page.screenshot({ path: `${outDir}/smoke-skill-vfx.png` });
+  const skCombat = await page.evaluate(() => ({
+    casts: window.__game.skillCasts.slice(0, 6),
+    counted: window.__game.combat.counters.skillCasts,
+    vfx: window.__game.view.vfx.drawCount,
+    hudIcons: document.querySelectorAll('#hud-skills .skill-cd').length,
+  }));
+  results.skills = { sk0, sk1, layout: skLayout, combat: skCombat };
+
   // Kayıt (Görev 8): kaydet → yenile → altın/CP korunuyor; dönüş ekranı açılır/kapanır.
   const before = await page.evaluate(async () => {
     const g = window.__game;
     const cp = g.combat.heroPower;
     const d = await g.saves.saveNow();
-    return { gold: d.inventory.gold, cp, kind: g.saves.store.kind, uid: d.loot.nextItemUid };
+    return { gold: d.inventory.gold, cp, kind: g.saves.store.kind, uid: d.loot.nextItemUid, skills: JSON.stringify(d.skills) };
   });
   await page.reload();
   await page.waitForFunction(() => window.__game && window.__game.loop.tickCount > 0, null, { timeout: 15000 });
   const after = await page.evaluate(() => {
     const g = window.__game;
-    return { gold: g.combat.inventory.gold, cp: g.combat.heroPower, uid: g.combat.loot.nextItemUid, modal: !!document.querySelector('#offline-modal') };
+    return { gold: g.combat.inventory.gold, cp: g.combat.heroPower, uid: g.combat.loot.nextItemUid, modal: !!document.querySelector('#offline-modal'), skills: JSON.stringify(g.combat.skills.toJSON()) };
   });
   await page.evaluate(() => window.__game.grantOffline(3 * 3600 + 12 * 60));
   await page.waitForSelector('#offline-modal', { timeout: 3000 });
@@ -181,6 +221,18 @@ const outDir = process.argv[3] ?? '.';
     / \+2$/.test(post.title) &&
     prog.layout.bad.length === 0 &&
     prog.layout.small === 0 &&
+    sk1.pts === sk0.pts - 3 &&
+    sk1.uiPts === sk1.pts &&
+    sk1.cp > sk0.cp &&
+    sk1.uiCp === sk1.cp &&
+    sk1.ranks.cleave === 1 &&
+    results.skills.layout.bad.length === 0 &&
+    results.skills.layout.small === 0 &&
+    skCombat.casts.length > 0 &&
+    skCombat.counted > 0 &&
+    skCombat.hudIcons === 2 &&
+    before.skills === after.skills &&
+    before.skills.includes('cleave') &&
     before.kind === 'indexeddb' &&
     before.gold > 0 &&
     after.gold >= before.gold &&

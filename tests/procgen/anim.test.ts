@@ -7,7 +7,7 @@ import { HUMANOID_CLIPS } from '../../src/procgen/anim/humanoidPoses';
 import { buildClip, expandKeys, getHumanoidClips } from '../../src/procgen/anim/clipBuilder';
 import { AnimationController } from '../../src/entities/AnimationController';
 
-const REQUIRED = ['Idle', 'Run', 'Attack1', 'Hit', 'Death'];
+const REQUIRED = ['Idle', 'Run', 'Attack1', 'Hit', 'Death', 'Skill1', 'Skill2', 'Skill3'];
 const NODES = new Set<string>([...BONE_NAMES, RIG_NAME]);
 
 function bone(o: Object3D, name: string): Bone {

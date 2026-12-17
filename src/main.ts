@@ -79,7 +79,7 @@ const grantOffline = (ms: number): void => {
   pendingOfflineMs = Math.min(OFFLINE_RULES.capMs, pendingOfflineMs + ms);
   if (pendingOfflineMs < OFFLINE_RULES.minMs) return;
   const est = estimateOffline(
-    { hero: combat.hero.stats, heroLevel: combat.hero.level, stage: combat.stage, seed: combat.seed },
+    { hero: combat.hero.stats, heroLevel: combat.hero.level, stage: combat.stage, seed: combat.seed, actives: combat.actives },
     pendingOfflineMs,
   );
   pendingOfflineMs = 0;

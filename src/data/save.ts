@@ -17,4 +17,6 @@ export const OFFLINE_RULES = {
   minMs: 60_000,
   /** Farm aşaması seçimi: beklenen en düşük HP bu oranın altına inmeyen aşama (varyans/kritik payı). */
   survivalMargin: 0.3,
+  /** Çok hedefli yeteneğin (yarma) fazladan hedeflerinin beklenen verimi (hedef her zaman yok / fazla hasar). */
+  skillSplashEff: 0.5,
 } as const;

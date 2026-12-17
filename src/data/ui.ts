@@ -2,6 +2,7 @@
  * UI metinleri ve ayarları (Görev 7). Eşya/yuva/nadirlik/stat adları, bildirim kuralları.
  * Saf veri — `src/ui/` okur.
  */
+import type { SkillBranch, SkillId, SkillStatId } from './skills';
 import type { ItemBaseId, ItemStatId, RarityId, SlotId } from './items';
 
 export const SLOT_NAMES: Record<SlotId, string> = {
@@ -79,4 +80,41 @@ export const PROGRESS_TEXT = {
   maxed: 'Azami geliştirme',
   /** Geliştirilemiyorsa düğme altındaki kısa neden. */
   reason: { gold: 'Altın yetersiz', stones: 'Taş yetersiz', max: 'Azami', missing: '', ok: '' },
+} as const;
+
+/** Yetenek ekranı metinleri (Görev 10). */
+export const SKILL_TEXT = {
+  title: 'Yetenekler',
+  points: 'Puan',
+  reset: 'Sıfırla',
+  learn: 'Öğren',
+  learned: 'Öğrenildi',
+  locked: (lv: number) => `Sv ${lv}`,
+  cooldown: (sec: number) => `${sec} sn`,
+  branches: { sword: 'Kılıç', shadow: 'Gölge', blood: 'Kan' } as Record<SkillBranch, string>,
+  names: {
+    cleave: 'Yarma',
+    shadowStrike: 'Gölge Darbesi',
+    bloodDrain: 'Kan Emme',
+    bladeMastery: 'Kılıç Ustalığı',
+    executioner: 'Cellat',
+    swiftness: 'Çeviklik',
+    precision: 'Keskin Göz',
+    vitality: 'Dirilik',
+    thirst: 'Kan Susuzluğu',
+  } as Record<SkillId, string>,
+  /** Aktif açıklamaları (değerler veriden eklenir). */
+  activeDesc: {
+    cleave: (m: number, n: number) => `Öndeki ${n} düşmana %${m} hasar`,
+    shadowStrike: (m: number, n: number) => `${n} hızlı vuruş, her biri %${m}`,
+    bloodDrain: (m: number, ls: number) => `%${m} hasar, hasarın %${ls}'i can`,
+  },
+  passiveStat: {
+    atkPct: 'ATK',
+    hpPct: 'HP',
+    critRate: 'Kritik şansı',
+    critDmg: 'Kritik hasarı',
+    atkSpeed: 'Saldırı hızı',
+    lifesteal: 'Can çalma',
+  } as Record<SkillStatId, string>,
 } as const;

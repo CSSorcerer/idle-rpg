@@ -13,6 +13,8 @@ import type { Item } from '../sim/items';
 import type { OfflineReward } from '../sim/offline';
 import { HERO_UID } from '../sim/events';
 import { itemName, rarityName } from './format';
+import { ACTIVE_SKILL_IDS, ACTIVE_SKILLS, type ActiveSkillId, type SkillId } from '../data/skills';
+import type { LearnResult } from '../sim/skills';
 
 /** Sim'in UI'nin okuduğu kısmı (Combat yapısal olarak uyar). */
 export interface UiSource {
@@ -25,6 +27,10 @@ export interface UiSource {
   readonly farming: boolean;
   readonly bossTimerMs: number;
   readonly heroPower: number;
+  /** Yetenekler (Görev 10): harcanmamış puan, rank, bekleme oranı (1 = yeni, 0 = hazır). */
+  readonly skillPoints: number;
+  readonly skills: { rank(id: SkillId): number };
+  skillCooldown(id: ActiveSkillId, def: (typeof ACTIVE_SKILLS)[ActiveSkillId]): number;
   readonly inventory: Readonly<Pick<Inventory, 'items' | 'equipped' | 'capacity' | 'gold' | 'stones' | 'autoEquip' | 'powerDelta' | 'canUpgrade'>>;
 }
 
@@ -39,11 +45,16 @@ export interface UiCommands {
   setAutoEquip(on: boolean): void;
   challengeBoss(): void;
   setQuality(level: QualityLevel): void;
+  /** Yetenek ağacı (Görev 10). */
+  learnSkill(id: SkillId): LearnResult;
+  resetSkills(): boolean;
 }
 
 export interface CommandTarget {
   readonly inventory: Pick<Inventory, 'equip' | 'unequip' | 'sell' | 'salvage' | 'upgrade' | 'autoEquip'>;
   challengeBoss(): void;
+  learnSkill(id: string): LearnResult;
+  resetSkills(): boolean;
 }
 
 export function createCommands(target: CommandTarget, setQuality: (q: QualityLevel) => void, after?: () => void): UiCommands {
@@ -63,6 +74,8 @@ export function createCommands(target: CommandTarget, setQuality: (q: QualityLev
     },
     challengeBoss: () => done(target.challengeBoss()),
     setQuality: (q) => done(setQuality(q)),
+    learnSkill: (id) => done(target.learnSkill(id)),
+    resetSkills: () => done(target.resetSkills()),
   };
 }
 
@@ -104,6 +117,10 @@ export interface UiState {
   selected: Signal<number | null>;
   /** Dönüş ekranı (Görev 8): uygulanmış çevrimdışı ödülün özeti; null = kapalı. */
   offline: Signal<OfflineReward | null>;
+  /** Yetenekler (Görev 10): harcanmamış puan, ağaç sürümü (rank değişince artar), aktif bekleme oranları. */
+  skillPoints: Signal<number>;
+  skillVersion: Signal<number>;
+  cooldowns: Record<ActiveSkillId, Signal<number>>;
 }
 
 export function createUiState(quality: QualityLevel = 'medium'): UiState {
@@ -130,6 +147,9 @@ export function createUiState(quality: QualityLevel = 'medium'): UiState {
     tab: signal('battle'),
     selected: signal(null),
     offline: signal(null),
+    skillPoints: signal(0),
+    skillVersion: signal(0),
+    cooldowns: { cleave: signal(0), shadowStrike: signal(0), bloodDrain: signal(0) },
   };
 }
 
@@ -161,6 +181,18 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
     state.cp.value = src.heroPower;
     syncXp();
   };
+  function syncSkills(): void {
+    state.skillPoints.value = src.skillPoints;
+    state.skillVersion.value++;
+    syncCooldowns();
+  }
+  function syncCooldowns(): void {
+    for (const id of ACTIVE_SKILL_IDS) {
+      // %5 adımla: 10 Hz'de gereksiz yeniden çizimi azaltır.
+      const v = src.skills.rank(id) > 0 ? Math.ceil(src.skillCooldown(id, ACTIVE_SKILLS[id]) * 20) / 20 : 0;
+      state.cooldowns[id].value = v;
+    }
+  }
   function syncXp(): void {
     state.level.value = src.hero.level;
     state.xp.value = src.heroXp;
@@ -185,6 +217,7 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
     syncHero();
     syncStage();
     syncInventory();
+    syncSkills();
   });
 
   const offs = [
@@ -223,6 +256,16 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
         state.maxHp.value = Math.max(1, p.maxHp);
         state.hp.value = p.hp;
         state.invVersion.value++; // eşya detayındaki CP farkı seviyeye bağlı
+        syncSkills(); // yeni puan / seviye kilidi açılan düğümler
+      }),
+    ),
+    bus.on('skills:changed', (p) =>
+      batch(() => {
+        state.cp.value = p.cp;
+        state.maxHp.value = Math.max(1, p.maxHp);
+        state.hp.value = src.hero.hp;
+        state.invVersion.value++;
+        syncSkills();
       }),
     ),
     bus.on('stage:start', () =>
@@ -235,6 +278,7 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
     bus.on('stage:fail', () => batch(syncStage)),
     bus.on('sim:tick', () => {
       if (state.boss.value) state.bossSecs.value = Math.ceil(Math.max(0, src.bossTimerMs) / 1000);
+      batch(syncCooldowns);
       prune();
     }),
     bus.on('quality:changed', (p) => {

@@ -17,6 +17,8 @@ import { killGold } from './loot';
 import { attackIntervalMs, enemyStats } from './stats';
 import { clamp } from './num';
 import { killXp } from './progression';
+import { skillAttackRate, skillLifestealRate } from './skills';
+import type { ActiveSkillDef } from '../data/skills';
 
 /** Geçen süre: saat geri alınmışsa 0, üst sınır `capMs`. */
 export function offlineElapsedMs(savedAt: number, now: number, capMs: number = OFFLINE_RULES.capMs): number {
@@ -64,9 +66,29 @@ export function expectedHitsToKill(hp: number, hit: number, critRate: number, cr
   return expected;
 }
 
-/** Tek aşamanın analitik hızı: dalga bileşimi gerçek oyunla aynı, hasar beklenen değer. */
-export function stageRate(hero: CombatStats, heroLevel: number, stage: number, seed: number): StageRate {
+/**
+ * Tek aşamanın analitik hızı: dalga bileşimi gerçek oyunla aynı, hasar beklenen değer.
+ * Aktif yetenekler (Görev 10) beklenen değerle: saniyedeki normal saldırı eşdeğeri (`skillAttackRate`)
+ * vuruş hasarını ölçekler; çok hedefli yeteneklerin fazla hedefleri `skillSplashEff` ile sayılır.
+ * Can çalma (pasif + yetenek) verilen hasarla orantılı iyileşme olarak alınan hasardan düşülür.
+ */
+export function stageRate(
+  hero: CombatStats,
+  heroLevel: number,
+  stage: number,
+  seed: number,
+  actives: readonly ActiveSkillDef[] = [],
+): StageRate {
   const heroInterval = attackIntervalMs(hero);
+  const basicRate = 1000 / heroInterval;
+  let splash = 0;
+  for (const sk of actives) splash += ((sk.targets - 1) * sk.skillMult * sk.hits) / (sk.cooldownMs / 1000);
+  const skillRate = skillAttackRate(actives);
+  const totalRate = basicRate + skillRate;
+  // Ortalama ölçek: normal saldırı aralığı başına düşen toplam hasar (normal = 1).
+  const dmgScale = totalRate / basicRate;
+  const splashScale = (splash * OFFLINE_RULES.skillSplashEff) / basicRate;
+  const lsRatio = (hero.lifesteal ?? 0) + (totalRate > 0 ? skillLifestealRate(actives) / totalRate : 0);
   let hp = hero.hp;
   let survives = true;
   let stageMs = 0;
@@ -76,9 +98,12 @@ export function stageRate(hero: CombatStats, heroLevel: number, stage: number, s
     // Kahraman öndeki düşmandan başlar; ilk vuruş windup sonra, sonra her aralıkta bir.
     let t = 0;
     let damage = 0;
+    let dealt = 0;
     for (let i = 0; i < ids.length; i++) {
       const e = enemyStats(ids[i]!, stage);
-      const hit = Math.max(1, baseDamage(hero.atk, e.def, heroLevel));
+      dealt += e.hp;
+      const more = i < ids.length - 1 ? splashScale : 0;
+      const hit = Math.max(1, baseDamage(hero.atk, e.def, heroLevel) * (dmgScale + more));
       t += expectedHitsToKill(e.hp, hit, hero.critRate, hero.critDmg) * heroInterval;
       // Bu düşman t anına kadar canlı: kademeli ilk saldırıdan sonra beklenen DPS ile vurur.
       const eInterval = attackIntervalMs(e);
@@ -88,7 +113,7 @@ export function stageRate(hero: CombatStats, heroLevel: number, stage: number, s
     }
     kills += ids.length;
     stageMs += t - heroInterval + HERO_BASE.windupMs + WAVE_RULES.nextWaveDelayMs;
-    hp -= damage;
+    hp -= Math.max(0, damage - dealt * lsRatio);
     if (hp < hero.hp * OFFLINE_RULES.survivalMargin) survives = false;
     hp = Math.min(hero.hp, hp + hero.hp * WAVE_RULES.healOnWaveClear);
   }
@@ -101,6 +126,8 @@ export interface OfflineInput {
   /** Mevcut aşama (boss ise bir altındaki boss olmayan aşamadan başlanır). */
   stage: number;
   seed: number;
+  /** Öğrenilmiş aktif yetenekler (Görev 10). */
+  actives?: readonly ActiveSkillDef[];
 }
 
 export interface OfflineEstimate {
@@ -119,7 +146,7 @@ export interface OfflineEstimate {
 export function farmStageFor(input: OfflineInput): StageRate | null {
   for (let s = Math.max(1, input.stage); s >= 1; s--) {
     if (isBossStage(s)) continue;
-    const r = stageRate(input.hero, input.heroLevel, s, input.seed);
+    const r = stageRate(input.hero, input.heroLevel, s, input.seed, input.actives ?? []);
     if (r.survives) return r;
   }
   return null;

@@ -6,11 +6,18 @@ import { mulberry32, type Rng } from '../core/rng';
 import { DAMAGE_NUMBERS } from '../data/presentation';
 import { GLYPH_ORDER } from '../procgen/textures/glyphAtlas';
 
-export type NumberKind = 'normal' | 'crit' | 'hero';
+/** skill/skillCrit: yetenek vuruşu — renk sayıya özel (`color`), boyut normal/kritik gibi (Görev 10). */
+export type NumberKind = 'normal' | 'crit' | 'hero' | 'skill' | 'skillCrit';
+
+export function isCritKind(k: NumberKind): boolean {
+  return k === 'crit' || k === 'skillCrit';
+}
 
 export interface DamageNumber {
   active: boolean;
   kind: NumberKind;
+  /** Yetenek sayısının rengi (sRGB hex); diğer türlerde kullanılmaz. */
+  color: number;
   age: number;
   life: number;
   /** Doğuş konumu (dünya). */
@@ -80,7 +87,7 @@ export class DamageNumberPool {
   ) {
     this.rng = mulberry32(seed);
     for (let i = 0; i < capacity; i++) {
-      this.items.push({ active: false, kind: 'normal', age: 0, life: 1, x: 0, y: 0, z: 0, glyphs: new Uint8Array(maxGlyphs), len: 0, serial: 0 });
+      this.items.push({ active: false, kind: 'normal', color: 0xffffff, age: 0, life: 1, x: 0, y: 0, z: 0, glyphs: new Uint8Array(maxGlyphs), len: 0, serial: 0 });
     }
   }
 
@@ -90,7 +97,7 @@ export class DamageNumberPool {
     return n;
   }
 
-  spawn(x: number, y: number, z: number, amount: number, kind: NumberKind): DamageNumber {
+  spawn(x: number, y: number, z: number, amount: number, kind: NumberKind, color = 0xffffff): DamageNumber {
     let slot: DamageNumber | null = null;
     let oldest: DamageNumber = this.items[0]!;
     for (const it of this.items) {
@@ -103,8 +110,9 @@ export class DamageNumberPool {
     const it = slot ?? oldest;
     it.active = true;
     it.kind = kind;
+    it.color = color;
     it.age = 0;
-    it.life = kind === 'crit' ? DAMAGE_NUMBERS.critLife : DAMAGE_NUMBERS.life;
+    it.life = isCritKind(kind) ? DAMAGE_NUMBERS.critLife : DAMAGE_NUMBERS.life;
     it.x = x + (this.rng.next() * 2 - 1) * DAMAGE_NUMBERS.jitter;
     it.y = y;
     it.z = z;

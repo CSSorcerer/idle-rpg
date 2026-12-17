@@ -14,7 +14,7 @@ import {
 } from 'three';
 import { DAMAGE_NUMBERS } from '../data/presentation';
 import { getGlyphAtlas, type GlyphAtlas } from '../procgen/textures/glyphAtlas';
-import { DamageNumberPool, numberAnim, type NumberKind } from './damageNumberPool';
+import { DamageNumberPool, isCritKind, numberAnim, type NumberKind } from './damageNumberPool';
 
 const VERT = /* glsl */ `
 attribute vec3 iPos;
@@ -50,6 +50,7 @@ void main() {
 }`;
 
 const anim = { rise: 0, scale: 1, alpha: 1 };
+const skillColor = new Color();
 
 export class DamageNumbers {
   readonly pool: DamageNumberPool;
@@ -59,7 +60,7 @@ export class DamageNumbers {
   private readonly pos: InstancedBufferAttribute;
   private readonly off: InstancedBufferAttribute;
   private readonly col: InstancedBufferAttribute;
-  private readonly colors: Record<NumberKind, Color>;
+  private readonly colors: Record<'normal' | 'crit' | 'hero', Color>;
 
   constructor(pool = new DamageNumberPool()) {
     this.pool = pool;
@@ -111,8 +112,8 @@ export class DamageNumbers {
     return this.mesh.geometry.instanceCount;
   }
 
-  spawn(x: number, y: number, z: number, amount: number, kind: NumberKind): void {
-    this.pool.spawn(x, y, z, amount, kind);
+  spawn(x: number, y: number, z: number, amount: number, kind: NumberKind, color?: number): void {
+    this.pool.spawn(x, y, z, amount, kind, color);
   }
 
   update(dt: number): void {
@@ -125,8 +126,10 @@ export class DamageNumbers {
     for (const it of this.pool.items) {
       if (!it.active) continue;
       numberAnim(it, anim);
-      const size = (it.kind === 'crit' ? DAMAGE_NUMBERS.critSize : DAMAGE_NUMBERS.size) * anim.scale;
-      const color = this.colors[it.kind];
+      const crit = isCritKind(it.kind);
+      const skill = it.kind === 'skill' || it.kind === 'skillCrit';
+      const size = (crit ? DAMAGE_NUMBERS.critSize : DAMAGE_NUMBERS.size) * (skill ? DAMAGE_NUMBERS.skillScale : 1) * anim.scale;
+      const color = skill ? skillColor.setHex(it.color) : this.colors[it.kind as 'normal' | 'crit' | 'hero'];
       let width = 0;
       for (let k = 0; k < it.len; k++) width += adv[it.glyphs[k]!]!;
       let cx = -width / 2;

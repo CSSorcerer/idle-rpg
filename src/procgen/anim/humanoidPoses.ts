@@ -3,7 +3,7 @@
  * Açılar derece; yön kılavuzu: ./types.ts.
  */
 import type { BoneName } from '../humanoid/skeleton';
-import type { ClipDef, Vec3 } from './types';
+import type { ClipDef, PoseKey, Vec3 } from './types';
 
 type Pose = Partial<Record<BoneName, Vec3>>;
 
@@ -319,6 +319,203 @@ export const HUMANOID_CLIPS: readonly ClipDef[] = [
         rigPos: [0, 0.14, -0.12],
         rigRot: [-90, 0, 0],
       },
+    ],
+  },
+  // ── Yetenek klipleri (Görev 10). impact = ilk vuruş anı (sim windupMs ile hizalanır). ──
+  {
+    // Kılıç · Yarma: kılıç sağ arkaya çekilir, gövde dönerek yatay geniş savuruş (öndeki + yanındaki).
+    name: 'Skill1',
+    duration: 1.0,
+    loop: false,
+    impact: 0.4,
+    keys: [
+      { t: 0, bones: STANCE, rigPos: STANCE_RIG },
+      {
+        t: 0.24,
+        bones: {
+          ...STANCE,
+          spine: [10, -22, 0],
+          chest: [6, -30, 0],
+          head: [-8, 34, 0],
+          thigh_L: [-26, 0, 8],
+          shin_L: [30, 0, 0],
+          thigh_R: [6, 0, -10],
+          shin_R: [30, 0, 0],
+          arm_L: [-50, 0, 30],
+          forearm_L: [-40, 0, 0],
+          arm_R: [-80, -50, -70],
+          forearm_R: [-50, 0, 0],
+          hand_R: [-10, 0, 0],
+        },
+        rigPos: [0, -0.1, -0.04],
+      },
+      {
+        t: 0.4,
+        bones: {
+          ...STANCE,
+          spine: [14, 20, 0],
+          chest: [10, 34, 0],
+          head: [-10, -30, 0],
+          thigh_L: [-40, 0, 6],
+          shin_L: [34, 0, 0],
+          thigh_R: [16, 0, -8],
+          shin_R: [22, 0, 0],
+          arm_L: [-10, 0, 40],
+          forearm_L: [-30, 0, 0],
+          arm_R: [-88, 70, 10],
+          forearm_R: [-8, 0, 0],
+          hand_R: [10, 0, 0],
+        },
+        rigPos: [0, -0.12, 0.16],
+      },
+      {
+        t: 0.58,
+        bones: {
+          ...STANCE,
+          spine: [12, 30, 0],
+          chest: [8, 42, 0],
+          head: [-8, -36, 0],
+          thigh_L: [-36, 0, 6],
+          shin_L: [34, 0, 0],
+          thigh_R: [14, 0, -8],
+          shin_R: [24, 0, 0],
+          arm_L: [-6, 0, 36],
+          forearm_L: [-30, 0, 0],
+          arm_R: [-64, 96, 24],
+          forearm_R: [-14, 0, 0],
+          hand_R: [16, 0, 0],
+        },
+        rigPos: [0, -0.1, 0.14],
+      },
+      { t: 1.0, bones: STANCE, rigPos: STANCE_RIG },
+    ],
+  },
+  {
+    // Gölge · Gölge Darbesi: çömelip atılma, 4 hızlı dürtme (0.3 / 0.4 / 0.5 / 0.6 sn).
+    name: 'Skill2',
+    duration: 0.95,
+    loop: false,
+    impact: 0.3,
+    keys: [
+      { t: 0, bones: STANCE, rigPos: STANCE_RIG },
+      {
+        t: 0.16,
+        bones: {
+          ...STANCE,
+          spine: [26, 0, 0],
+          chest: [12, -10, 0],
+          head: [-30, 8, 0],
+          thigh_L: [-40, 0, 6],
+          shin_L: [60, 0, 0],
+          foot_L: [-16, 0, 0],
+          thigh_R: [-6, 0, -6],
+          shin_R: [52, 0, 0],
+          arm_L: [-20, 0, 40],
+          forearm_L: [-50, 0, 0],
+          arm_R: [-20, 0, -30],
+          forearm_R: [-100, 0, 0],
+        },
+        rigPos: [0, -0.2, -0.06],
+      },
+      ...[0.3, 0.4, 0.5, 0.6].flatMap((t, i) => {
+        const tw = i % 2 === 0 ? 10 : -10;
+        const lunge: Pose = {
+          ...STANCE,
+          spine: [24, tw, 0],
+          chest: [14, tw, 0],
+          head: [-30, -tw, 0],
+          thigh_L: [-52, 0, 6],
+          shin_L: [44, 0, 0],
+          foot_L: [8, 0, 0],
+          thigh_R: [22, 0, -6],
+          shin_R: [26, 0, 0],
+          arm_L: [-10, 0, 44],
+          forearm_L: [-40, 0, 0],
+          arm_R: [-88, tw * 2, -4],
+          forearm_R: [-4, 0, 0],
+          hand_R: [-6, 0, 0],
+        };
+        const keys: PoseKey[] = [{ t, bones: lunge, rigPos: [0, -0.16, 0.26] }];
+        if (i < 3) {
+          keys.push({
+            t: t + 0.05,
+            bones: { ...lunge, arm_R: [-50, 0, -20], forearm_R: [-70, 0, 0] },
+            rigPos: [0, -0.15, 0.22],
+          });
+        }
+        return keys;
+      }),
+      { t: 0.95, bones: STANCE, rigPos: STANCE_RIG },
+    ],
+  },
+  {
+    // Kan · Kan Emme: sol el öne uzanır (emme), kılıç yukarı kalkar ve yere doğru iner.
+    name: 'Skill3',
+    duration: 1.15,
+    loop: false,
+    impact: 0.5,
+    keys: [
+      { t: 0, bones: STANCE, rigPos: STANCE_RIG },
+      {
+        t: 0.3,
+        bones: {
+          ...STANCE,
+          spine: [-10, 0, 0],
+          chest: [-12, -6, 0],
+          head: [-16, 6, 0],
+          thigh_L: [-20, 0, 4],
+          shin_L: [16, 0, 0],
+          thigh_R: [4, 0, -4],
+          shin_R: [12, 0, 0],
+          arm_L: [-86, 0, 16],
+          forearm_L: [-6, 0, 0],
+          hand_L: [-30, 0, 0],
+          arm_R: [-168, 0, -14],
+          forearm_R: [-30, 0, 0],
+          hand_R: [-20, 0, 0],
+        },
+        rigPos: [0, 0.04, -0.04],
+      },
+      {
+        t: 0.5,
+        bones: {
+          ...STANCE,
+          spine: [28, 0, 0],
+          chest: [18, 0, 0],
+          head: [-20, 0, 0],
+          thigh_L: [-48, 0, 6],
+          shin_L: [56, 0, 0],
+          foot_L: [-6, 0, 0],
+          thigh_R: [14, 0, -6],
+          shin_R: [44, 0, 0],
+          arm_L: [-70, 0, 30],
+          forearm_L: [-20, 0, 0],
+          arm_R: [-34, 10, 0],
+          forearm_R: [-6, 0, 0],
+          hand_R: [30, 0, 0],
+        },
+        rigPos: [0, -0.2, 0.12],
+      },
+      {
+        t: 0.75,
+        bones: {
+          ...STANCE,
+          spine: [24, 0, 0],
+          chest: [14, 0, 0],
+          head: [-14, 0, 0],
+          thigh_L: [-44, 0, 6],
+          shin_L: [54, 0, 0],
+          thigh_R: [12, 0, -6],
+          shin_R: [42, 0, 0],
+          arm_L: [-40, 0, 26],
+          forearm_L: [-50, 0, 0],
+          arm_R: [-30, 14, 4],
+          forearm_R: [-10, 0, 0],
+          hand_R: [30, 0, 0],
+        },
+        rigPos: [0, -0.18, 0.1],
+      },
+      { t: 1.15, bones: STANCE, rigPos: STANCE_RIG },
     ],
   },
 ];

@@ -4,13 +4,14 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SLOT_NAMES, UI_RULES } from '../data/ui';
+import { OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES } from '../data/ui';
+import { ACTIVE_SKILLS, PASSIVE_SKILLS, SKILL_BRANCHES, SKILL_TREE, type ActiveSkillId, type PassiveSkillId, type SkillBranch } from '../data/skills';
 import { QUALITY_LEVELS } from '../render/QualitySettings';
 import type { Item } from '../sim/items';
 import { salvageValue, sellValue } from '../sim/inventory';
 import { itemMainValue, itemUpgradeCost, mainValueAt, plusOf } from '../sim/progression';
 import { formatDelta, formatDuration, formatNum, formatTimer, itemTitle, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
-import { NavIcon, SlotIcon, type NavIconId } from './icons';
+import { NavIcon, SkillIcon, SlotIcon, type NavIconId } from './icons';
 import { findItem, type Tab, type UiCommands, type UiSource, type UiState } from './state';
 import './ui.css';
 
@@ -20,7 +21,7 @@ interface Ctx {
   cmd: UiCommands;
 }
 
-function Hud({ s, cmd }: Ctx) {
+function Hud({ s, src, cmd }: Ctx) {
   const hp = s.hp.value;
   const max = s.maxHp.value;
   const ratio = Math.max(0, Math.min(1, hp / max));
@@ -55,6 +56,7 @@ function Hud({ s, cmd }: Ctx) {
           <div id="hud-xp" class="xp-fill" style={{ transform: `scaleX(${Math.max(0, Math.min(1, s.xp.value / s.xpNext.value))})` }} />
         </div>
       </div>
+      <SkillBar s={s} src={src} />
       {s.farming.value ? (
         <button class="btn boss-btn" onClick={() => cmd.challengeBoss()}>
           Boss'a meydan oku
@@ -281,13 +283,132 @@ function SettingsScreen({ s, cmd }: Ctx) {
   );
 }
 
-function SkillsScreen() {
+const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+const pct = (v: number) => Math.round(v * 100);
+
+/** HUD: öğrenilmiş aktif yeteneklerin bekleme göstergesi (Görev 10). */
+function SkillBar({ s, src }: { s: UiState; src: UiSource }) {
+  s.skillVersion.value;
+  const ids = (Object.keys(ACTIVE_SKILLS) as ActiveSkillId[]).filter((id) => src.skills.rank(id) > 0);
+  if (ids.length === 0) return null;
+  return (
+    <div id="hud-skills" class="skill-bar">
+      {ids.map((id) => {
+        const cd = s.cooldowns[id].value;
+        const c = hex(ACTIVE_SKILLS[id].color);
+        return (
+          <div key={id} class={`skill-cd${cd <= 0 ? ' ready' : ''}`} data-skill={id} style={{ color: c, borderColor: c }} title={SKILL_TEXT.names[id]}>
+            <SkillIcon id={id} size={18} />
+            {cd > 0 ? <span class="cd-mask" style={{ background: `conic-gradient(rgba(0,0,0,0.72) ${cd * 360}deg, transparent 0)` }} /> : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function learnLabel(state: string, unlock: number): string {
+  if (state === 'max') return SKILL_TEXT.learned;
+  if (state === 'level') return SKILL_TEXT.locked(unlock);
+  return SKILL_TEXT.learn;
+}
+
+function ActiveNode({ id, s, src, cmd }: { id: ActiveSkillId } & Ctx) {
+  const d = ACTIVE_SKILLS[id];
+  const rank = src.skills.rank(id);
+  const lv = s.level.value;
+  const state = rank > 0 ? 'max' : lv < d.unlockLevel ? 'level' : s.skillPoints.value < 1 ? 'points' : 'ok';
+  const c = hex(d.color);
+  const desc =
+    id === 'bloodDrain'
+      ? SKILL_TEXT.activeDesc.bloodDrain(pct(d.skillMult), pct(d.lifesteal))
+      : id === 'cleave'
+        ? SKILL_TEXT.activeDesc.cleave(pct(d.skillMult), d.targets)
+        : SKILL_TEXT.activeDesc.shadowStrike(pct(d.skillMult), d.hits);
+  return (
+    <div class={`skill-node active${rank > 0 ? ' on' : ''}${state === 'level' ? ' locked' : ''}`} data-skill={id} style={{ borderColor: rank > 0 ? c : undefined }}>
+      <span class="skill-orb" style={{ color: c, borderColor: c, boxShadow: rank > 0 ? `0 0 12px ${c}88, inset 0 0 10px ${c}55` : undefined }}>
+        <SkillIcon id={id} size={30} />
+      </span>
+      <div class="skill-name" style={{ color: rank > 0 ? c : undefined }}>
+        {SKILL_TEXT.names[id]}
+      </div>
+      <div class="skill-desc">{desc}</div>
+      <div class="skill-desc muted">{SKILL_TEXT.cooldown(d.cooldownMs / 1000)}</div>
+      <button class="btn skill-btn primary" data-act="learn" disabled={state !== 'ok'} onClick={() => cmd.learnSkill(id)}>
+        {learnLabel(state, d.unlockLevel)}
+      </button>
+    </div>
+  );
+}
+
+function PassiveNode({ id, s, src, cmd }: { id: PassiveSkillId } & Ctx) {
+  const d = PASSIVE_SKILLS[id];
+  const rank = src.skills.rank(id);
+  const lv = s.level.value;
+  const state = rank >= d.maxRank ? 'max' : lv < d.unlockLevel ? 'level' : s.skillPoints.value < 1 ? 'points' : 'ok';
+  const c = hex(SKILL_TREE[d.branch].color);
+  const total = rank * d.perRank;
+  return (
+    <div class={`skill-node passive${rank > 0 ? ' on' : ''}${state === 'level' ? ' locked' : ''}`} data-skill={id}>
+      <div class="passive-head">
+        <span class="pip" style={{ background: rank > 0 ? c : 'transparent', borderColor: c }} />
+        <span class="skill-name">{SKILL_TEXT.names[id]}</span>
+      </div>
+      <div class="skill-desc">
+        {SKILL_TEXT.passiveStat[d.stat]} +{pct(d.perRank)}%
+        <span class="muted"> / puan</span>
+      </div>
+      <div class="passive-foot">
+        <span class="rank" data-rank={rank}>
+          {rank}/{d.maxRank}
+          {rank > 0 ? <small class="muted"> (+{pct(total)}%)</small> : null}
+        </span>
+        <button class="btn icon plus" data-act="learn" aria-label={`${SKILL_TEXT.learn}: ${SKILL_TEXT.names[id]}`} disabled={state !== 'ok'} onClick={() => cmd.learnSkill(id)}>
+          {state === 'level' ? <small>{SKILL_TEXT.locked(d.unlockLevel)}</small> : '+'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Branch({ b, ...ctx }: { b: SkillBranch } & Ctx) {
+  const t = SKILL_TREE[b];
+  return (
+    <div class="branch" data-branch={b}>
+      <div class="branch-name" style={{ color: hex(t.color) }}>
+        {SKILL_TEXT.branches[b]}
+      </div>
+      <ActiveNode id={t.active} {...ctx} />
+      {t.passives.map((p) => (
+        <PassiveNode key={p} id={p} {...ctx} />
+      ))}
+    </div>
+  );
+}
+
+function SkillsScreen(ctx: Ctx) {
+  const { s, cmd } = ctx;
+  s.skillVersion.value;
+  const pts = s.skillPoints.value;
   return (
     <div class="sheet skills-screen">
       <div class="sheet-head">
-        <span>Yetenekler</span>
+        <span>{SKILL_TEXT.title}</span>
+        <span class="skill-head-right">
+          <span class="muted">
+            {SKILL_TEXT.points} <b id="skill-points" class={pts > 0 ? 'has-points' : ''}>{pts}</b>
+          </span>
+          <button class="btn small-btn" data-act="reset-skills" onClick={() => cmd.resetSkills()}>
+            {SKILL_TEXT.reset}
+          </button>
+        </span>
       </div>
-      <div class="muted placeholder">Yakında</div>
+      <div class="branches">
+        {SKILL_BRANCHES.map((b) => (
+          <Branch key={b} b={b} {...ctx} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -385,6 +506,7 @@ function Nav({ s }: Ctx) {
           <NavIcon id={t.icon} />
           <span>{t.label}</span>
           {t.id === 'inventory' && full ? <span class="badge">!</span> : null}
+          {t.id === 'skills' && s.skillPoints.value > 0 ? <span class="badge pts">{s.skillPoints.value}</span> : null}
         </button>
       ))}
     </nav>
@@ -398,7 +520,7 @@ function App(ctx: Ctx) {
       <Hud {...ctx} />
       <Toasts {...ctx} />
       {tab === 'inventory' ? <InventoryScreen {...ctx} /> : null}
-      {tab === 'skills' ? <SkillsScreen /> : null}
+      {tab === 'skills' ? <SkillsScreen {...ctx} /> : null}
       {tab === 'settings' ? <SettingsScreen {...ctx} /> : null}
       <Nav {...ctx} />
       <OfflineModal {...ctx} />

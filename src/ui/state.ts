@@ -8,7 +8,7 @@ import { UI_RULES } from '../data/ui';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import type { QualityLevel } from '../render/QualitySettings';
-import type { Inventory } from '../sim/inventory';
+import type { Inventory, UpgradeResult } from '../sim/inventory';
 import type { Item } from '../sim/items';
 import type { OfflineReward } from '../sim/offline';
 import { HERO_UID } from '../sim/events';
@@ -16,14 +16,16 @@ import { itemName, rarityName } from './format';
 
 /** Sim'in UI'nin okuduğu kısmı (Combat yapısal olarak uyar). */
 export interface UiSource {
-  readonly hero: { readonly hp: number; readonly maxHp: number };
+  readonly hero: { readonly hp: number; readonly maxHp: number; readonly level: number };
+  readonly heroXp: number;
+  readonly heroXpNext: number;
   readonly stage: number;
   readonly wave: number;
   readonly isBossStage: boolean;
   readonly farming: boolean;
   readonly bossTimerMs: number;
   readonly heroPower: number;
-  readonly inventory: Readonly<Pick<Inventory, 'items' | 'equipped' | 'capacity' | 'gold' | 'stones' | 'autoEquip' | 'powerDelta'>>;
+  readonly inventory: Readonly<Pick<Inventory, 'items' | 'equipped' | 'capacity' | 'gold' | 'stones' | 'autoEquip' | 'powerDelta' | 'canUpgrade'>>;
 }
 
 /** UI'nin sim'e/uygulamaya verdiği komutlar — tek giriş noktası. */
@@ -32,13 +34,15 @@ export interface UiCommands {
   unequip(slot: SlotId): boolean;
   sell(uid: number): number;
   salvage(uid: number): { gold: number; stones: number } | null;
+  /** Eşyayı +1 geliştir (Görev 9). */
+  upgrade(uid: number): UpgradeResult;
   setAutoEquip(on: boolean): void;
   challengeBoss(): void;
   setQuality(level: QualityLevel): void;
 }
 
 export interface CommandTarget {
-  readonly inventory: Pick<Inventory, 'equip' | 'unequip' | 'sell' | 'salvage' | 'autoEquip'>;
+  readonly inventory: Pick<Inventory, 'equip' | 'unequip' | 'sell' | 'salvage' | 'upgrade' | 'autoEquip'>;
   challengeBoss(): void;
 }
 
@@ -52,6 +56,7 @@ export function createCommands(target: CommandTarget, setQuality: (q: QualityLev
     unequip: (slot) => done(target.inventory.unequip(slot)),
     sell: (uid) => done(target.inventory.sell(uid)),
     salvage: (uid) => done(target.inventory.salvage(uid)),
+    upgrade: (uid) => done(target.inventory.upgrade(uid)),
     setAutoEquip: (on) => {
       (target.inventory as { autoEquip: boolean }).autoEquip = on;
       after?.();
@@ -79,6 +84,10 @@ export interface UiState {
   bagCount: Signal<number>;
   bagCapacity: Signal<number>;
   cp: Signal<number>;
+  /** Kahraman seviyesi + mevcut seviyedeki XP / gereken XP (Görev 9). */
+  level: Signal<number>;
+  xp: Signal<number>;
+  xpNext: Signal<number>;
   stage: Signal<number>;
   wave: Signal<number>;
   boss: Signal<boolean>;
@@ -106,6 +115,9 @@ export function createUiState(quality: QualityLevel = 'medium'): UiState {
     bagCount: signal(0),
     bagCapacity: signal(0),
     cp: signal(0),
+    level: signal(1),
+    xp: signal(0),
+    xpNext: signal(1),
     stage: signal(1),
     wave: signal(0),
     boss: signal(false),
@@ -147,7 +159,13 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
     state.hp.value = src.hero.hp;
     state.maxHp.value = Math.max(1, src.hero.maxHp);
     state.cp.value = src.heroPower;
+    syncXp();
   };
+  function syncXp(): void {
+    state.level.value = src.hero.level;
+    state.xp.value = src.heroXp;
+    state.xpNext.value = Math.max(1, src.heroXpNext);
+  }
   const syncStage = (): void => {
     state.stage.value = src.stage;
     state.wave.value = src.wave;
@@ -191,6 +209,22 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
       }),
     ),
     bus.on('inventory:changed', () => batch(syncInventory)),
+    bus.on('hero:xp', (p) =>
+      batch(() => {
+        state.level.value = p.level;
+        state.xp.value = p.xp;
+        state.xpNext.value = Math.max(1, p.need);
+      }),
+    ),
+    bus.on('hero:levelup', (p) =>
+      batch(() => {
+        state.level.value = p.level;
+        state.cp.value = p.cp;
+        state.maxHp.value = Math.max(1, p.maxHp);
+        state.hp.value = p.hp;
+        state.invVersion.value++; // eşya detayındaki CP farkı seviyeye bağlı
+      }),
+    ),
     bus.on('stage:start', () =>
       batch(() => {
         syncStage();

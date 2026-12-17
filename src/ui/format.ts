@@ -2,6 +2,7 @@
 import { RARITIES, RARITY_DEFS, type ItemStatId } from '../data/items';
 import { ITEM_NAMES, OFFLINE_TEXT, RARITY_NAMES, SLOT_NAMES, STAT_LABELS } from '../data/ui';
 import type { Item, ItemStat } from '../sim/items';
+import { plusOf } from '../sim/progression';
 
 const SUFFIX = ['', 'K', 'M', 'B', 'T'];
 
@@ -40,6 +41,12 @@ export function statLine(s: ItemStat): { name: string; value: string } {
 
 export function itemName(item: Item): string {
   return ITEM_NAMES[item.base];
+}
+
+/** Ad + geliştirme: "Paslı Kılıç +3". */
+export function itemTitle(item: Item): string {
+  const p = plusOf(item);
+  return p > 0 ? `${ITEM_NAMES[item.base]} +${p}` : ITEM_NAMES[item.base];
 }
 
 export function slotName(item: Item): string {

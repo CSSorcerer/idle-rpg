@@ -6,7 +6,7 @@ import { Combat, type CombatOptions } from '../sim/Combat';
 import type { Item } from '../sim/items';
 import { SAVE_VERSION, type SaveData } from './schema';
 
-const cloneItem = (it: Item): Item => ({ ...it, main: { ...it.main }, subs: it.subs.map((s) => ({ ...s })) });
+const cloneItem = (it: Item): Item => ({ ...it, main: { ...it.main }, subs: it.subs.map((s) => ({ ...s })), plus: it.plus ?? 0 });
 
 /** Combat'ın kalıcı durumunun anlık görüntüsü (derin kopya, JSON'a uygun). */
 export function snapshot(c: Combat, now: number): SaveData {
@@ -23,6 +23,7 @@ export function snapshot(c: Combat, now: number): SaveData {
     stage: c.stage,
     farming: c.farming,
     heroLevel: c.hero.level,
+    heroXp: c.heroXp,
     combatRng: c.rngState,
     loot: c.loot.getState(),
     inventory: {
@@ -54,4 +55,5 @@ export function applySave(c: Combat, save: SaveData): void {
   for (const s of SLOTS) equipped[s] = inv.equipped[s] ? cloneItem(inv.equipped[s]!) : null;
   c.inventory.load({ items: inv.items.map(cloneItem), equipped, gold: inv.gold, stones: inv.stones, autoEquip: inv.autoEquip });
   c.setHeroLevel(save.heroLevel);
+  c.heroXp = save.heroXp;
 }

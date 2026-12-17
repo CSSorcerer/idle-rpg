@@ -20,6 +20,7 @@ import { killGold, Loot } from './loot';
 import { combatPower } from './power';
 import { attackIntervalMs, enemyStats, heroStats } from './stats';
 import { roundAmount } from './num';
+import { addXp, killXp, xpToNext, type LevelState } from './progression';
 
 export interface SimUnit {
   uid: number;
@@ -49,12 +50,16 @@ export interface CombatOptions {
   seed: number;
   stepMs?: number;
   heroLevel?: number;
+  /** Mevcut seviyedeki XP birikimi (kayıt). */
+  heroXp?: number;
   startStage?: number;
   emit?: SimEmit;
   /** Dışarıdan envanter (kayıt yükleme / UI). Verilmezse yeni (otomatik kuşanma açık). */
   inventory?: Inventory;
   /** false → ganimet/altın üretilmez (test). */
   loot?: boolean;
+  /** false → öldürme XP'si verilmez (sabit seviyeli test/karşılaştırma). */
+  xp?: boolean;
 }
 
 export interface CombatCounters {
@@ -70,6 +75,9 @@ export interface CombatCounters {
   /** Ganimetten kazanılan altın / düşen eşya sayısı. */
   gold: number;
   items: number;
+  /** Kazanılan XP / atlanan seviye (Görev 9). */
+  xp: number;
+  levelUps: number;
 }
 
 const noopEmit: SimEmit = () => {};
@@ -123,7 +131,12 @@ export class Combat {
     hits: 0,
     gold: 0,
     items: 0,
+    xp: 0,
+    levelUps: 0,
   };
+  /** Mevcut seviyedeki XP birikimi (seviye `hero.level`). */
+  heroXp = 0;
+  private readonly lvl: LevelState = { level: 1, xp: 0 };
 
   private waitMs = 0;
   private waitAction: WaitAction = 'restart';
@@ -134,6 +147,7 @@ export class Combat {
   readonly inventory: Inventory;
   readonly loot: Loot;
   readonly lootEnabled: boolean;
+  readonly xpEnabled: boolean;
 
   constructor(opts: CombatOptions) {
     this.seed = opts.seed >>> 0;
@@ -149,6 +163,7 @@ export class Combat {
 
     this.loot = new Loot(this.seed);
     this.lootEnabled = opts.loot ?? true;
+    this.xpEnabled = opts.xp ?? true;
     this.inventory = opts.inventory ?? new Inventory();
     this.inventory.emit = this.emit;
     this.inventory.onGearChange = (slot, item) => {
@@ -156,6 +171,7 @@ export class Combat {
       this.emit('hero:equip', { slot, item, cp: this.heroPower, maxHp: this.hero.maxHp });
     };
     this.setHeroLevel(opts.heroLevel ?? 1);
+    this.heroXp = Math.max(0, opts.heroXp ?? 0);
 
     this.enemies = [];
     for (let i = 0; i < WAVE_RULES.maxEnemies; i++) this.enemies.push(makeUnit());
@@ -175,7 +191,35 @@ export class Combat {
     return n;
   }
 
-  /** Kahraman seviyesi (seviye sistemi Görev 9). Statlar seviye + ekipmandan yeniden hesaplanır. */
+  /** Sonraki seviyeye gereken XP. */
+  get heroXpNext(): number {
+    return xpToNext(this.hero.level);
+  }
+
+  /**
+   * XP ver (öldürme / çevrimdışı). Gerekirse tek seferde birden çok seviye atlanır; statlar yenilenir
+   * (HP oranı korunur), `hero:levelup` yayılır. Döner: atlanan seviye sayısı.
+   */
+  gainXp(amount: number): number {
+    if (!(amount > 0)) return 0;
+    const st = this.lvl;
+    const prev = this.hero.level;
+    st.level = prev;
+    st.xp = this.heroXp;
+    const ups = addXp(st, amount);
+    this.heroXp = st.xp;
+    this.counters.xp += amount;
+    if (ups > 0) {
+      this.counters.levelUps += ups;
+      this.setHeroLevel(st.level);
+      const h = this.hero;
+      this.emit('hero:levelup', { level: h.level, prev, maxHp: h.maxHp, hp: h.hp, cp: this.heroPower });
+    }
+    this.emit('hero:xp', { gained: amount, xp: this.heroXp, need: this.heroXpNext, level: this.hero.level });
+    return ups;
+  }
+
+  /** Kahraman seviyesi. Statlar seviye + ekipmandan yeniden hesaplanır. */
   setHeroLevel(level: number): void {
     this.hero.level = level;
     this.inventory.heroLevel = level;
@@ -355,6 +399,7 @@ export class Combat {
       return true;
     }
     this.counters.kills++;
+    if (this.xpEnabled) this.gainXp(killXp(t.level, t.boss));
     if (this.lootEnabled) this.dropKillLoot(t);
     if (this.aliveEnemies === 0) {
       this.waveCleared();

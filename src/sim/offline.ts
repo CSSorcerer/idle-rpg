@@ -16,6 +16,7 @@ import type { Loot } from './loot';
 import { killGold } from './loot';
 import { attackIntervalMs, enemyStats } from './stats';
 import { clamp } from './num';
+import { killXp } from './progression';
 
 /** Geçen süre: saat geri alınmışsa 0, üst sınır `capMs`. */
 export function offlineElapsedMs(savedAt: number, now: number, capMs: number = OFFLINE_RULES.capMs): number {
@@ -110,6 +111,8 @@ export interface OfflineEstimate {
   /** Öldürme altını (satış altını hariç). */
   gold: number;
   itemCount: number;
+  /** Öldürme XP'si (Görev 9). */
+  xp: number;
 }
 
 /** Farm aşaması: mevcut aşamadan aşağı, tam aşamayı ölmeden temizlenebilen ilk boss olmayan aşama. */
@@ -126,7 +129,7 @@ export function farmStageFor(input: OfflineInput): StageRate | null {
 export function estimateOffline(input: OfflineInput, elapsedMs: number): OfflineEstimate {
   const ms = clamp(Number.isFinite(elapsedMs) ? elapsedMs : 0, 0, OFFLINE_RULES.capMs);
   const r = ms > 0 ? farmStageFor(input) : null;
-  if (!r) return { elapsedMs: ms, farmStage: 0, kills: 0, stages: 0, gold: 0, itemCount: 0 };
+  if (!r) return { elapsedMs: ms, farmStage: 0, kills: 0, stages: 0, gold: 0, itemCount: 0, xp: 0 };
   const stagesF = ms / r.stageMs;
   const kills = Math.floor(stagesF * r.kills);
   const stages = Math.floor(stagesF);
@@ -137,6 +140,7 @@ export function estimateOffline(input: OfflineInput, elapsedMs: number): Offline
     stages,
     gold: kills * killGold(r.stage, false),
     itemCount: Math.floor(kills * LOOT_RULES.killDropChance) + stages * LOOT_RULES.stageClearDrops,
+    xp: kills * killXp(r.stage, false),
   };
 }
 
@@ -151,15 +155,25 @@ export interface OfflineReward {
   stored: number;
   sold: number;
   bestRarity: RarityId | null;
+  /** Kazanılan XP ve atlanan seviye (Görev 9). */
+  xp: number;
+  levels: number;
+}
+
+/** XP alıcısı (Combat yapısal olarak uyar). */
+export interface XpTarget {
+  gainXp(amount: number): number;
 }
 
 /**
- * Tahmini uygula: altın eklenir, `itemCount` eşya ganimet RNG'siyle üretilip `receive` ile alınır
+ * Tahmini uygula: XP verilir (önce — seviye otomatik kuşanma CP karşılaştırmasını etkiler), altın eklenir, `itemCount` eşya ganimet RNG'siyle üretilip `receive` ile alınır
  * (otomatik kuşanma / çanta / dolu çantada satış — oyun içi kuralla aynı).
  */
-export function applyOffline(est: OfflineEstimate, inv: Inventory, loot: Loot): OfflineReward {
+export function applyOffline(est: OfflineEstimate, inv: Inventory, loot: Loot, hero: XpTarget | null = null): OfflineReward {
   const goldBefore = inv.gold;
   let equipped = 0, stored = 0, sold = 0, best = -1;
+  const xp = hero && est.xp > 0 ? est.xp : 0;
+  const levels = xp > 0 ? hero!.gainXp(xp) : 0;
   if (est.gold > 0) inv.addGold(est.gold);
   for (let i = 0; i < est.itemCount; i++) {
     const item = loot.roll(est.farmStage, false);
@@ -179,5 +193,7 @@ export function applyOffline(est: OfflineEstimate, inv: Inventory, loot: Loot): 
     stored,
     sold,
     bestRarity: best >= 0 ? RARITIES[best]! : null,
+    xp,
+    levels,
   };
 }

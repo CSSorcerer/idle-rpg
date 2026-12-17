@@ -83,7 +83,7 @@ export function rollItem(rng: Rng, uid: number, level: number, rarity: RarityId)
     weights[k] = 0; // aynı alt stat tekrar çıkmaz
     subs.push({ stat: pool[k]!, value: subStatValue(rng, pool[k]!, level) });
   }
-  return { uid, base, slot: def.slot, rarity, level, main: { stat: def.main, value: mainStatValue(base, level, rarity) }, subs };
+  return { uid, base, slot: def.slot, rarity, level, main: { stat: def.main, value: mainStatValue(base, level, rarity) }, subs, plus: 0 };
 }
 
 /** Ölüm başına altın. */

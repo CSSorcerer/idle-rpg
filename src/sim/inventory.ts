@@ -7,6 +7,11 @@ import type { DropOutcome, SimEmit } from './events';
 import type { Item } from './items';
 import { heroPower } from './power';
 import { roundAmount } from './num';
+import { itemUpgradeCost, plusOf } from './progression';
+import { UPGRADE_RULES } from '../data/progression';
+
+/** Geliştirme sonucu: ok veya neden yapılamadığı. */
+export type UpgradeResult = 'ok' | 'missing' | 'max' | 'gold' | 'stones';
 
 export type Equipped = Record<SlotId, Item | null>;
 
@@ -20,7 +25,7 @@ const noopEmit: SimEmit = () => {};
 
 /** Satış değeri (altın). */
 export function sellValue(item: Item): number {
-  return roundAmount(INVENTORY_RULES.sellBase * RARITY_DEFS[item.rarity].valueMult * item.level);
+  return roundAmount(INVENTORY_RULES.sellBase * RARITY_DEFS[item.rarity].valueMult * item.level * (1 + UPGRADE_RULES.sellPerPlus * plusOf(item)));
 }
 
 /** Parçalama: altın + geliştirme taşı. */
@@ -154,6 +159,45 @@ export class Inventory {
     this.stones += v.stones;
     this.changed();
     return v;
+  }
+
+  /** Çantada veya yuvada uid'li eşya (yuvadaysa slot). */
+  locate(uid: number): { item: Item; slot: SlotId | null } | null {
+    const it = this.find(uid);
+    if (it) return { item: it, slot: null };
+    for (const s of SLOTS) {
+      const e = this.equipped[s];
+      if (e && e.uid === uid) return { item: e, slot: s };
+    }
+    return null;
+  }
+
+  /** Bu eşya şu an geliştirilebilir mi (neden değilse o). */
+  canUpgrade(uid: number): UpgradeResult {
+    const loc = this.locate(uid);
+    if (!loc) return 'missing';
+    const cost = itemUpgradeCost(loc.item);
+    if (!cost) return 'max';
+    if (this.gold < cost.gold) return 'gold';
+    if (this.stones < cost.stones) return 'stones';
+    return 'ok';
+  }
+
+  /**
+   * Eşyayı +1 geliştir (çanta veya yuva; başarısızlık yok). Altın (+ `stoneFromPlus` sonrası taş) harcanır.
+   * Kuşanılmışsa `onGearChange` ile kahraman statları yenilenir.
+   */
+  upgrade(uid: number): UpgradeResult {
+    const r = this.canUpgrade(uid);
+    if (r !== 'ok') return r;
+    const { item, slot } = this.locate(uid)!;
+    const cost = itemUpgradeCost(item)!;
+    this.gold -= cost.gold;
+    this.stones -= cost.stones;
+    item.plus = plusOf(item) + 1;
+    if (slot) this.onGearChange?.(slot, item);
+    this.changed();
+    return 'ok';
   }
 
   /**

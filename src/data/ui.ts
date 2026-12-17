@@ -67,5 +67,16 @@ export const OFFLINE_TEXT = {
   equipped: 'kuşanıldı',
   sold: 'satıldı',
   collect: 'Topla',
+  xp: 'XP',
+  levels: (n: number) => `+${n} seviye`,
   units: { h: 'sa', m: 'dk', s: 'sn' },
+} as const;
+
+/** İlerleme metinleri (Görev 9): HUD seviyesi, eşya geliştirme. */
+export const PROGRESS_TEXT = {
+  level: (n: number) => `Sv ${n}`,
+  upgrade: 'Geliştir',
+  maxed: 'Azami geliştirme',
+  /** Geliştirilemiyorsa düğme altındaki kısa neden. */
+  reason: { gold: 'Altın yetersiz', stones: 'Taş yetersiz', max: 'Azami', missing: '', ok: '' },
 } as const;

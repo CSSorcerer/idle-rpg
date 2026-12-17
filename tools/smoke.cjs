@@ -89,6 +89,38 @@ const outDir = process.argv[3] ?? '.';
   inv.layout = await inViewport();
   results.ui = { hud, inv };
 
+  // İlerleme (Görev 9): HUD seviye + XP barı; kuşanılmış eşyada "Geliştir" → altın azalır, CP artar.
+  await page.waitForFunction(() => window.__game.combat.inventory.equippedList().some(Boolean), null, { timeout: 30000 });
+  if (await page.$('.detail')) await page.click('.detail .close');
+  const prog = await page.evaluate(() => {
+    const g = window.__game;
+    g.combat.inventory.addGold(1e6);
+    return {
+      levelText: document.querySelector('#hud-level').textContent,
+      level: g.combat.hero.level,
+      xpBar: !!document.querySelector('#hud-xp'),
+    };
+  });
+  await page.waitForTimeout(200);
+  await page.click('.inv-screen .slots .cell:not(.empty)');
+  await page.waitForSelector('.detail [data-act="upgrade"]', { timeout: 2000 });
+  const pre = await page.evaluate(() => ({ gold: window.__game.combat.inventory.gold, cp: window.__game.combat.heroPower }));
+  await page.click('.detail [data-act="upgrade"]');
+  await page.waitForTimeout(150);
+  await page.click('.detail [data-act="upgrade"]');
+  await page.waitForTimeout(300);
+  const post = await page.evaluate(() => ({
+    gold: window.__game.combat.inventory.gold,
+    cp: window.__game.combat.heroPower,
+    uiCp: window.__game.ui.cp.value,
+    title: document.querySelector('.detail-name').textContent,
+  }));
+  await page.screenshot({ path: `${outDir}/smoke-upgrade.png` });
+  prog.layout = await inViewport();
+  prog.pre = pre;
+  prog.post = post;
+  results.progress = prog;
+
   // Kayıt (Görev 8): kaydet → yenile → altın/CP korunuyor; dönüş ekranı açılır/kapanır.
   const before = await page.evaluate(async () => {
     const g = window.__game;
@@ -107,6 +139,7 @@ const outDir = process.argv[3] ?? '.';
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${outDir}/smoke-offline.png` });
   const offline = await page.evaluate(() => ({
+    xp: document.querySelector('#offline-xp')?.textContent ?? '',
     time: document.querySelector('#offline-time').textContent,
     gold: document.querySelector('#offline-gold').textContent,
     items: Number(document.querySelector('#offline-items').textContent),
@@ -140,6 +173,14 @@ const outDir = process.argv[3] ?? '.';
     inv.bag === inv.count &&
     inv.layout.bad.length === 0 &&
     inv.layout.small === 0 &&
+    prog.levelText === `Sv ${prog.level}` &&
+    prog.xpBar &&
+    post.gold < pre.gold &&
+    post.cp > pre.cp &&
+    post.uiCp === post.cp &&
+    / \+2$/.test(post.title) &&
+    prog.layout.bad.length === 0 &&
+    prog.layout.small === 0 &&
     before.kind === 'indexeddb' &&
     before.gold > 0 &&
     after.gold >= before.gold &&
@@ -148,6 +189,7 @@ const outDir = process.argv[3] ?? '.';
     !after.modal &&
     offline.time === '3 sa 12 dk' &&
     offline.items > 0 &&
+    offline.xp.startsWith('+') &&
     offline.goldNow > after.gold &&
     offline.layout.bad.length === 0 &&
     offline.layout.small === 0 &&

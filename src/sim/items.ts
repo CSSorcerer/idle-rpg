@@ -2,6 +2,7 @@
 import type { CombatStats } from '../data/combat';
 import type { ItemBaseId, ItemStatId, RarityId, SlotId } from '../data/items';
 import { clamp, roundAmount } from './num';
+import { itemMainValue } from './progression';
 
 export interface ItemStat {
   stat: ItemStatId;
@@ -15,8 +16,11 @@ export interface Item {
   slot: SlotId;
   rarity: RarityId;
   level: number;
+  /** Taban ana stat (geliştirme hariç; etkin değer `itemMainValue`). */
   main: ItemStat;
   subs: ItemStat[];
+  /** Geliştirme seviyesi +0…+20 (Görev 9). Alan yoksa 0. */
+  plus?: number;
 }
 
 export type GearStats = Record<ItemStatId, number>;
@@ -30,7 +34,7 @@ export function sumGear(items: Iterable<Item | null | undefined>, out: GearStats
   for (const k in out) out[k as ItemStatId] = 0;
   for (const it of items) {
     if (!it) continue;
-    out[it.main.stat] += it.main.value;
+    out[it.main.stat] += itemMainValue(it);
     for (const s of it.subs) out[s.stat] += s.value;
   }
   return out;

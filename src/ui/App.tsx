@@ -4,11 +4,12 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { OFFLINE_TEXT, RARITY_NAMES, SLOT_NAMES, UI_RULES } from '../data/ui';
+import { OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SLOT_NAMES, UI_RULES } from '../data/ui';
 import { QUALITY_LEVELS } from '../render/QualitySettings';
 import type { Item } from '../sim/items';
 import { salvageValue, sellValue } from '../sim/inventory';
-import { formatDelta, formatDuration, formatNum, formatTimer, itemName, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
+import { itemMainValue, itemUpgradeCost, mainValueAt, plusOf } from '../sim/progression';
+import { formatDelta, formatDuration, formatNum, formatTimer, itemTitle, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
 import { NavIcon, SlotIcon, type NavIconId } from './icons';
 import { findItem, type Tab, type UiCommands, type UiSource, type UiState } from './state';
 import './ui.css';
@@ -48,6 +49,12 @@ function Hud({ s, cmd }: Ctx) {
           {formatNum(hp)} / {formatNum(max)}
         </span>
       </div>
+      <div class="xp-row">
+        <span id="hud-level" class="xp-level">{PROGRESS_TEXT.level(s.level.value)}</span>
+        <div class="xp-bar" role="progressbar" aria-label="XP" aria-valuenow={s.xp.value} aria-valuemax={s.xpNext.value}>
+          <div id="hud-xp" class="xp-fill" style={{ transform: `scaleX(${Math.max(0, Math.min(1, s.xp.value / s.xpNext.value))})` }} />
+        </div>
+      </div>
       {s.farming.value ? (
         <button class="btn boss-btn" onClick={() => cmd.challengeBoss()}>
           Boss'a meydan oku
@@ -80,13 +87,14 @@ function ItemCell({ item, onClick, selected, slot }: { item: Item | null; onClic
       style={color ? { borderColor: color, boxShadow: `inset 0 0 12px ${color}55` } : undefined}
       onClick={onClick}
       disabled={!item}
-      aria-label={item ? `${rarityName(item)} ${itemName(item)}` : slot ? `${SLOT_NAMES[slot]} (boş)` : 'boş'}
+      aria-label={item ? `${rarityName(item)} ${itemTitle(item)}` : slot ? `${SLOT_NAMES[slot]} (boş)` : 'boş'}
       data-uid={item?.uid}
     >
       <span style={color ? { color } : undefined}>
         <SlotIcon slot={item ? item.slot : (slot ?? 'weapon')} />
       </span>
       {item ? <span class="cell-lv">{item.level}</span> : null}
+      {item && plusOf(item) > 0 ? <span class="cell-plus">+{plusOf(item)}</span> : null}
     </button>
   );
 }
@@ -103,6 +111,7 @@ function ItemDetail({ s, src, cmd }: Ctx) {
   const sv = salvageValue(item);
   const close = () => (s.selected.value = null);
   const bagFull = src.inventory.items.length >= src.inventory.capacity;
+  const main = statLine({ stat: item.main.stat, value: itemMainValue(item) });
   return (
     <div class="detail-backdrop" onClick={close}>
       <div class="detail" style={{ borderColor: color }} onClick={(e) => e.stopPropagation()}>
@@ -112,7 +121,7 @@ function ItemDetail({ s, src, cmd }: Ctx) {
           </span>
           <div class="detail-title">
             <div class="detail-name" style={{ color }}>
-              {itemName(item)}
+              {itemTitle(item)}
             </div>
             <div class="detail-meta">
               {rarityName(item)} · {slotName(item)} · Sv {item.level}
@@ -124,8 +133,8 @@ function ItemDetail({ s, src, cmd }: Ctx) {
         </div>
         <div class="stats">
           <div class="stat main">
-            <span>{statLine(item.main).name}</span>
-            <b>{statLine(item.main).value}</b>
+            <span>{main.name}</span>
+            <b id="detail-main">{main.value}</b>
           </div>
           {item.subs.map((sub) => {
             const l = statLine(sub);
@@ -142,6 +151,7 @@ function ItemDetail({ s, src, cmd }: Ctx) {
         ) : (
           <div class={`cp-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}`}>CP {formatDelta(delta)}</div>
         )}
+        <UpgradeRow item={item} src={src} cmd={cmd} />
         <div class="detail-actions">
           {equipped ? (
             <button class="btn" disabled={bagFull} onClick={() => cmd.unequip(item.slot)}>
@@ -162,6 +172,38 @@ function ItemDetail({ s, src, cmd }: Ctx) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Geliştirme satırı (Görev 9): sonraki ana stat + maliyet; yetersizse/azamideyse pasif. */
+function UpgradeRow({ item, src, cmd }: { item: Item; src: UiSource; cmd: UiCommands }) {
+  const cost = itemUpgradeCost(item);
+  const plus = plusOf(item);
+  if (!cost) return <div class="upgrade maxed">{PROGRESS_TEXT.maxed} (+{plus})</div>;
+  const state = src.inventory.canUpgrade(item.uid);
+  const next = statLine({ stat: item.main.stat, value: mainValueAt(item, plus + 1) });
+  const goldShort = src.inventory.gold < cost.gold;
+  const stoneShort = src.inventory.stones < cost.stones;
+  return (
+    <div class="upgrade">
+      <div class="upgrade-info">
+        <span class="muted">
+          +{plus} → +{plus + 1}
+        </span>
+        <span>
+          {next.name} <b>{next.value}</b>
+        </span>
+      </div>
+      <button class="btn primary upgrade-btn" data-act="upgrade" disabled={state !== 'ok'} onClick={() => cmd.upgrade(item.uid)}>
+        {PROGRESS_TEXT.upgrade}
+        <small>
+          <span class={goldShort ? 'short' : ''}>
+            <span class="coin" /> {formatNum(cost.gold)}
+          </span>
+          {cost.stones > 0 ? <span class={stoneShort ? 'short' : ''}> +{formatNum(cost.stones)}◆</span> : null}
+        </small>
+      </button>
     </div>
   );
 }
@@ -285,6 +327,18 @@ function OfflineModal({ s }: Ctx) {
               {r.items}
             </span>
           </div>
+          {r.xp > 0 ? (
+            <div class="reward">
+              <span class="reward-ico xp">✦</span>
+              <span class="reward-label">
+                {T.xp}
+                {r.levels > 0 ? <small class="muted"> ({T.levels(r.levels)})</small> : null}
+              </span>
+              <span id="offline-xp" class="reward-val">
+                +{formatNum(r.xp)}
+              </span>
+            </div>
+          ) : null}
           {best ? (
             <div class="reward">
               <span class="reward-ico" style={{ color: RARITY_DEFS[best].color }}>

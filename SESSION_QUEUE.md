@@ -10,18 +10,18 @@ Görev 11 ile v0.1'in kod görevleri bitti. Kontrol noktası **kullanıcının t
 - Telefonda tarayıcıda 30+ dk kesintisiz oynanabilirlik (Kül Köyü → Karanlık Orman geçişi dahil), kayıt/yükleme, çevrimdışı ödül.
 - FPS ölçümü (low ≥30 FPS hedefi, `?debug` stats paneli), ısınma/takılma (özellikle bölge geçişindeki ortam üretimi).
 - Görsel onaylar **ertelendi** (kullanıcı kararı 2026-12-16): proje sonunda toplu yapılacak. ART_ASSETS'teki `geçici-kalite` kalemleri o zaman gözden geçirilecek.
-- Ön koşul: Pages ayarları (depo açık + Pages kaynağı Actions + varsayılan dal `main`) ve PR zincirinin (`#2 ← … ← #17 ← #18 ← Görev 17 PR`) `main`e birleşmesi kullanıcıda bekliyor.
+- Ön koşul: Pages ayarları (depo açık + Pages kaynağı Actions + varsayılan dal `main`) ve PR zincirinin (`#2 ← … ← #18 ← #19 ← Görev 18 PR`) `main`e birleşmesi kullanıcıda bekliyor.
 
 Bu madde kod oturumu değildir; kullanıcı sonucu bildirene kadar sıradaki kod görevi aşağıdadır.
 
 ---
 
-## ▶ Görev 18: Mağaza (mock) — üyelik, başlangıç paketi, reklam ödülü arayüzü (ROADMAP #18)
+## ▶ Görev 19: Capacitor Android paketi + cihaz performans testi (ROADMAP #19)
 
 **Claude'a talimat (kopyala-yapıştır):**
-> CLAUDE.md, PROJECT_STATE.md ve SESSION_QUEUE.md'yi oku. SESSION_QUEUE.md'deki Görev 18'i yap. GAME_DESIGN.md'den yalnızca §6 Ekonomi'ye, TECHNICAL_DECISIONS.md'den yalnızca TD-05 (kayıt/migration) ve TD-06 (çevrimdışı) maddelerine bak. Bitince dur ve rapor ver.
+> CLAUDE.md, PROJECT_STATE.md ve SESSION_QUEUE.md'yi oku. SESSION_QUEUE.md'deki Görev 19'u yap. TECHNICAL_DECISIONS.md'den yalnızca TD-11 (Android paketleme = Capacitor), TD-10 (kalite) ve §4 Bütçeler'e bak. Bitince dur ve rapor ver.
 
-**Kapsam:** (1) Sim (`src/sim/shop.ts`, Three yok, saat dışarıdan): ürün kataloğu veri olarak (`data/shop.ts`): **elmasla** alınanlar (sandık → `Loot.roll` ile N eşya, nadirlik tabanı yükseltilmiş; envanter genişletme +10 yuva (üst sınırlı); 2× savaş hızı süreli güçlendirme — GameLoop/sim adım çarpanı, süre kayıtta), **mock gerçek para** ürünleri (aylık üyelik 30 gün: her gün alınabilen elmas + çevrimdışı sınırı 24 sa (`OFFLINE_RULES.capMs` yerine üyelik durumuna göre sınır); başlangıç paketi tek seferlik: elmas + altın + epic eşya). Satın alma arayüzü soyut `PurchaseProvider` (mock: her zaman başarılı, gecikmeli; gerçek IAP Görev 20). Harcama yalnız `Economy.spendDiamonds` üzerinden (Görev 17). **Reklam ödülü** (opsiyonel, mock `AdProvider`): günlük sınırlı (ör. 3) "izle → çevrimdışı ödülü 2× / 20 elmas"; gün sınırı Görev 17 `dayOf` ile, saat geri alma koruması aynı mantık. (2) Kayıt **v6** (`shop {membershipUntil, starterBought, inventoryBonus, speedUntil, adsDate, adsUsed, memberClaimDay}`) + v5→v6 migration. (3) UI: yeni "Mağaza" sekmesi (alt menü 6 sekmeye sığmalı — gerekirse Ayarlar'ı HUD dişli düğmesine taşı) veya Görevler paneli içinde ikinci sekme; ürün kartları (fiyat elmas / "₺ — mock"), onay penceresi, satın alınca toast + `reward` sesi; üyelik durumu/kalan gün; HUD'da 2× hız göstergesi. Testler: yetersiz elmasta red + bakiye değişmez, sandık deterministik (seed), envanter genişletme sınırı, başlangıç paketi tek sefer, üyelik günlük elmas tek sefer/gün + süre dolumu + çevrimdışı 24 sa sınırı, 2× hız süresi ve sim sonucu (fastForward eşdeğeri), reklam günlük sınırı + gün dönümü + saat geri alma, kayıt v6 gidiş-dönüş + migration. Smoke: mağaza açılır, elmasla ürün alınır (elmas azalır), mock üyelik alınır, taşma yok, konsol hatası yok.
+**Kapsam:** (1) Capacitor (sabit sürüm) ekle: `capacitor.config.ts` (appId, appName, `webDir: dist`), `npx cap add android` ile `android/` projesi (gerekirse yalnız yapılandırma dosyaları; büyük ikili/gradle önbelleği commit edilmez, `.gitignore`), `npm run android:sync` (build + `cap sync`) betiği. Vite `base` göreli (`./`) — Pages ve WebView ikisinde de çalışmalı (Pages yolu bozulmasın). (2) Uygulama yaşam döngüsü: Capacitor `App` `pause/resume` → kayıt + çevrimdışı ödül (mevcut `visibilitychange` yolu yeterliyse belgele), Android geri tuşu → açık sayfa/pencereyi kapat, en üstteyse çıkış onayı; ekran yönü portre kilidi, durum çubuğu/güvenli alan (`env(safe-area-inset-*)`) HUD/alt menü için. (3) Platform soyutlaması: `platform/` altında `isNative()`; mağaza sağlayıcıları (Görev 18 `PurchaseProvider`/`AdProvider`) hâlâ mock — yalnız seçim noktası hazırlanır (Görev 20). (4) Performans: otomatik kalite seçimi (TD-10; ilk açılışta kısa FPS ölçümü → low/medium/high, kullanıcı seçimi kayıtta öncelikli), 30 FPS kilit seçeneği (Ayarlar), arka planda render durdurma doğrulaması. (5) CI: Android derlemesi mümkünse ayrı iş (JDK + Gradle `assembleDebug`), değilse belgele. Testler: otomatik kalite karar fonksiyonu (FPS örnekleri → seviye, histerezis), geri tuşu yığını (UI durumuna göre ne kapanır), güvenli alan CSS'in smoke'ta taşma üretmediği. Smoke: mevcut kontroller + `?q` olmadan otomatik kalite seçilir, konsol hatası yok. **APK'nın cihazda denenmesi ve FPS/ısınma ölçümü kullanıcı gerektirir** — APK derlenebiliyorsa yolunu ve adımları PROJECT_STATE'e yaz, ölçüm sonucunu "kullanıcıda bekliyor" olarak işaretle.
 
 **Onaylar ertelendi (kullanıcı kararı 2026-12-16):** Görsel/işitsel onaylar projenin sonunda toplu yapılacak. Onay bekleme; ART_ASSETS'te `geçici-kalite` işaretle, ROADMAP'te "🟡 kod ✅, onay bekliyor" yaz ve sıradaki göreve geç.
 
@@ -30,4 +30,4 @@ Bu madde kod oturumu değildir; kullanıcı sonucu bildirene kadar sıradaki kod
 ---
 
 ## Sonraki (özet)
-- Görev 19: Capacitor Android paketi + cihaz performans testi (ROADMAP #19; APK derlemesi/cihaz kullanıcı gerektirebilir).
+- Görev 20: Gerçek IAP/reklam eklentileri (ROADMAP #20; Görev 18 `PurchaseProvider`/`AdProvider` arayüzüne takılır; mağaza hesapları/anahtarlar kullanıcı gerektirir).

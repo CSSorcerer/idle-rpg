@@ -152,9 +152,9 @@ export function farmStageFor(input: OfflineInput): StageRate | null {
   return null;
 }
 
-/** Analitik çevrimdışı tahmin. `elapsedMs` zaten sınırlanmış olmalı (`offlineElapsedMs`). Süreyle monoton. */
-export function estimateOffline(input: OfflineInput, elapsedMs: number): OfflineEstimate {
-  const ms = clamp(Number.isFinite(elapsedMs) ? elapsedMs : 0, 0, OFFLINE_RULES.capMs);
+/** Analitik çevrimdışı tahmin. `elapsedMs` zaten sınırlanmış olmalı (`offlineElapsedMs`). Süreyle monoton. `capMs` üyelikle 24 sa (Görev 18). */
+export function estimateOffline(input: OfflineInput, elapsedMs: number, capMs: number = OFFLINE_RULES.capMs): OfflineEstimate {
+  const ms = clamp(Number.isFinite(elapsedMs) ? elapsedMs : 0, 0, capMs);
   const r = ms > 0 ? farmStageFor(input) : null;
   if (!r) return { elapsedMs: ms, farmStage: 0, kills: 0, stages: 0, gold: 0, itemCount: 0, xp: 0 };
   const stagesF = ms / r.stageMs;
@@ -185,6 +185,8 @@ export interface OfflineReward {
   /** Kazanılan XP ve atlanan seviye (Görev 9). */
   xp: number;
   levels: number;
+  /** Reklamla 2× uygulandı (Görev 18). */
+  doubled?: boolean;
 }
 
 /** XP alıcısı (Combat yapısal olarak uyar). */

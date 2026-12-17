@@ -11,8 +11,10 @@ import { skillPointsAt, spentPoints, type SkillRanks } from '../sim/skills';
 import { AUDIO_DEFAULTS, type AudioSettings } from '../data/audio';
 import { ECONOMY_RULES, QUESTS, isQuestId, type QuestId } from '../data/economy';
 import { defaultEconomy, emptyProgress, type EconomyState } from '../sim/economy';
+import { SHOP_RULES } from '../data/shop';
+import { defaultShop, type ShopState } from '../sim/shop';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export interface SaveV1 {
   version: 1;
@@ -66,7 +68,13 @@ export interface SaveV5 extends Omit<SaveV4, 'version'> {
   economy: EconomyState;
 }
 
-export type SaveData = SaveV5;
+/** v6 (Görev 18): mağaza (üyelik, başlangıç paketi, ek yuva, 2× hız, reklam sayacı, üyelik günlüğü). */
+export interface SaveV6 extends Omit<SaveV5, 'version'> {
+  version: 6;
+  shop: ShopState;
+}
+
+export type SaveData = SaveV6;
 
 type Json = Record<string, unknown>;
 
@@ -110,6 +118,8 @@ export const MIGRATIONS: ((d: Json) => Json)[] = [
   (d) => ({ ...d, version: 4, settings: defaultSettings() }),
   // v4 → v5: boş ekonomi (elmas 0, giriş döngüsü başta, görevler ilk günde kurulur).
   (d) => ({ ...d, version: 5, economy: defaultEconomy() }),
+  // v5 → v6: boş mağaza durumu (üyelik yok, paket alınmamış, ek yuva 0).
+  (d) => ({ ...d, version: 6, shop: defaultShop() }),
 ];
 
 export class SaveError extends Error {}
@@ -134,7 +144,7 @@ export function parseSave(raw: unknown): SaveData {
     cur = MIGRATIONS[v]!(cur);
     v++;
   }
-  return validateV5(cur);
+  return validateV6(cur);
 }
 
 function isObj(x: unknown): x is Json {
@@ -182,15 +192,34 @@ function plusField(x: Json): number {
   return p;
 }
 
-function validateV5(d: Json): SaveV5 {
-  if (d.version !== 5) throw new SaveError('sürüm 5 değil');
+function validateV6(d: Json): SaveV6 {
+  if (d.version !== 6) throw new SaveError('sürüm 6 değil');
   const base = validateCore(d);
   return {
     ...base,
-    version: 5,
+    version: 6,
     skills: validSkills(d.skills, base.heroLevel),
     settings: validSettings(d.settings),
     economy: validEconomy(d.economy),
+    shop: validShop(d.shop),
+  };
+}
+
+/** Mağaza: zamanlar ≥ 0, ek yuva 0..maxBonus, reklam sayacı 0..günlük sınır. */
+function validShop(x: unknown): ShopState {
+  if (!isObj(x)) throw new SaveError('mağaza');
+  const inventoryBonus = num(x, 'inventoryBonus', 0, true);
+  if (inventoryBonus > SHOP_RULES.bagExpand.maxBonus) throw new SaveError('ek yuva');
+  const adsUsed = num(x, 'adsUsed', 0, true);
+  if (adsUsed > SHOP_RULES.ads.dailyLimit) throw new SaveError('reklam sayacı');
+  return {
+    membershipUntil: num(x, 'membershipUntil', 0),
+    starterBought: bool(x, 'starterBought'),
+    inventoryBonus,
+    speedUntil: num(x, 'speedUntil', 0),
+    adsDate: num(x, 'adsDate', -1, true),
+    adsUsed,
+    memberClaimDay: num(x, 'memberClaimDay', -1, true),
   };
 }
 

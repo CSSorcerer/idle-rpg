@@ -6,11 +6,12 @@ import { Combat, type CombatOptions } from '../sim/Combat';
 import type { Item } from '../sim/items';
 import { SAVE_VERSION, defaultSettings, type SaveData, type SaveSettings } from './schema';
 import { defaultEconomy, type EconomyState } from '../sim/economy';
+import { defaultShop, type ShopState } from '../sim/shop';
 
 const cloneItem = (it: Item): Item => ({ ...it, main: { ...it.main }, subs: it.subs.map((s) => ({ ...s })), plus: it.plus ?? 0 });
 
 /** Combat'ın kalıcı durumunun anlık görüntüsü (derin kopya, JSON'a uygun). */
-export function snapshot(c: Combat, now: number, settings: SaveSettings = defaultSettings(), economy: EconomyState = defaultEconomy()): SaveData {
+export function snapshot(c: Combat, now: number, settings: SaveSettings = defaultSettings(), economy: EconomyState = defaultEconomy(), shop: ShopState = defaultShop()): SaveData {
   const inv = c.inventory;
   const equipped = {} as Record<SlotId, Item | null>;
   for (const s of SLOTS) {
@@ -32,6 +33,7 @@ export function snapshot(c: Combat, now: number, settings: SaveSettings = defaul
       login: { ...economy.login },
       quests: { date: economy.quests.date, progress: { ...economy.quests.progress }, claimed: [...economy.quests.claimed] },
     },
+    shop: { ...shop },
     combatRng: c.rngState,
     loot: c.loot.getState(),
     inventory: {
@@ -61,6 +63,7 @@ export function applySave(c: Combat, save: SaveData): void {
   const inv = save.inventory;
   const equipped = {} as Record<SlotId, Item | null>;
   for (const s of SLOTS) equipped[s] = inv.equipped[s] ? cloneItem(inv.equipped[s]!) : null;
+  c.inventory.setBonusCapacity(save.shop.inventoryBonus);
   c.inventory.load({ items: inv.items.map(cloneItem), equipped, gold: inv.gold, stones: inv.stones, autoEquip: inv.autoEquip });
   c.setHeroLevel(save.heroLevel);
   c.heroXp = save.heroXp;

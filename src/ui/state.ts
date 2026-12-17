@@ -4,7 +4,7 @@
  */
 import { batch, signal, type Signal } from '@preact/signals';
 import { RARITIES, RARITY_DEFS, type SlotId } from '../data/items';
-import { ECONOMY_TEXT, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { ECONOMY_TEXT, SHOP_TEXT, UI_RULES, ZONE_TEXT } from '../data/ui';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import type { QualityLevel } from '../render/QualitySettings';
@@ -20,6 +20,8 @@ import { zoneById } from '../sim/zones';
 import { AUDIO_DEFAULTS, type AudioSettings } from '../data/audio';
 import { isQuestId as isQuestIdStr, type QuestId } from '../data/economy';
 import { dayOf, type Economy, type LoginClaim, type QuestClaim } from '../sim/economy';
+import type { BuyResult, GrantResult, Shop } from '../sim/shop';
+import type { AdRewardId, DiamondProductId, RealProductId } from '../data/shop';
 
 /** Sim'in UI'nin okuduğu kısmı (Combat yapısal olarak uyar). */
 export interface UiSource {
@@ -131,7 +133,7 @@ export interface ZoneCard {
   until: number;
 }
 
-export type Tab = 'battle' | 'inventory' | 'skills' | 'quests' | 'settings';
+export type Tab = 'battle' | 'inventory' | 'skills' | 'quests' | 'shop' | 'settings';
 
 export interface UiState {
   hp: Signal<number>;
@@ -179,6 +181,12 @@ export interface UiState {
   diamonds: Signal<number>;
   pendingRewards: Signal<number>;
   econVersion: Signal<number>;
+  /** Mağaza (Görev 18): sürüm, 2× hız kalan saniye (0 = yok), rozet, onay penceresi, meşgul ürün/reklam. */
+  shopVersion: Signal<number>;
+  speedSecs: Signal<number>;
+  shopPending: Signal<number>;
+  shopConfirm: Signal<ShopProductId | null>;
+  shopBusy: Signal<string | null>;
 }
 
 export function createUiState(quality: QualityLevel = 'medium', audio: AudioSettings = AUDIO_DEFAULTS): UiState {
@@ -218,6 +226,11 @@ export function createUiState(quality: QualityLevel = 'medium', audio: AudioSett
     diamonds: signal(0),
     pendingRewards: signal(0),
     econVersion: signal(0),
+    shopVersion: signal(0),
+    speedSecs: signal(0),
+    shopPending: signal(0),
+    shopConfirm: signal(null),
+    shopBusy: signal(null),
   };
 }
 
@@ -438,9 +451,9 @@ export function connectEconomyUi(bus: EventBus<GameEvents>, state: UiState, src:
         .join(' · ');
       const toast: Toast = {
         id: ++toastId,
-        text: p.source === 'login' ? ECONOMY_TEXT.loginToast : ECONOMY_TEXT.questToast(isQuestIdStr(p.id) ? ECONOMY_TEXT.quests[p.id].name : p.id),
+        text: rewardTitle(p.source, p.id),
         sub: parts,
-        color: ECONOMY_TEXT.toastColor,
+        color: p.source === 'shop' || p.source === 'ad' ? SHOP_TEXT.toastColor : ECONOMY_TEXT.toastColor,
         until: now() + UI_RULES.toastMs,
       };
       const list = state.toasts.value;
@@ -454,6 +467,74 @@ export function connectEconomyUi(bus: EventBus<GameEvents>, state: UiState, src:
         lastDay = d;
         batch(sync);
       }
+    }),
+  ];
+  return () => {
+    for (const off of offs) off();
+  };
+}
+
+function rewardTitle(source: 'login' | 'quest' | 'shop' | 'ad', id: string): string {
+  if (source === 'login') return ECONOMY_TEXT.loginToast;
+  if (source === 'quest') return ECONOMY_TEXT.questToast(isQuestIdStr(id) ? ECONOMY_TEXT.quests[id].name : id);
+  if (source === 'ad') return SHOP_TEXT.toast.ad;
+  return id === 'starter' ? SHOP_TEXT.toast.starter : id === 'membership' ? SHOP_TEXT.toast.membership : SHOP_TEXT.toast.memberDaily;
+}
+
+/** Toast ekle (en fazla `toastMax`). */
+export function pushToast(state: UiState, toast: Toast): void {
+  const list = state.toasts.value;
+  state.toasts.value = [...list.slice(Math.max(0, list.length - UI_RULES.toastMax + 1)), toast];
+}
+
+/** Mağaza komutları (Görev 18): elmas ürünleri senkron; mock gerçek para / reklam sağlayıcı üzerinden asenkron. */
+export interface ShopCommands {
+  buy(id: DiamondProductId): BuyResult;
+  /** Mock satın alma → hak teslimi. Zaten alınmışsa / meşgulse sağlayıcı çağrılmaz. */
+  buyReal(id: RealProductId): Promise<GrantResult>;
+  /** Ödüllü reklam → hak tüket + ödül (`offlineDouble`: son çevrimdışı ödülü bir kez daha uygula). */
+  watchAd(kind: AdRewardId): Promise<GrantResult>;
+  claimMember(): GrantResult;
+}
+
+/** UI'nin okuduğu mağaza görünümü. */
+export interface ShopSource {
+  readonly shop: Pick<Shop, 'starterBought' | 'inventoryBonus' | 'canBuy' | 'price' | 'speedLeftMs' | 'memberStatus' | 'adStatus' | 'pendingCount'>;
+  /** Sağlayıcılar test modunda mı (UI etiketi). */
+  readonly testMode: boolean;
+  now(): number;
+}
+
+/** Bekleyen onay penceresi (ürün kimliği) / meşgul ürün. */
+export type ShopProductId = DiamondProductId | RealProductId;
+
+/**
+ * Mağaza → sinyaller (Görev 18): sürüm, 2× hız kalan saniye (HUD), rozet; elmasla alımda bildirim.
+ * Hız göstergesi ~1 sn'de bir `sim:tick` ile güncellenir.
+ */
+export function connectShopUi(bus: EventBus<GameEvents>, state: UiState, src: ShopSource, opts: BridgeOptions = {}): () => void {
+  const now = opts.now ?? (() => performance.now());
+  let toastId = 2_000_000;
+  let ticks = 0;
+  const sync = (): void => {
+    state.speedSecs.value = Math.ceil(src.shop.speedLeftMs(src.now()) / 1000);
+    state.shopPending.value = src.shop.pendingCount(src.now());
+    state.shopVersion.value++;
+  };
+  batch(sync);
+  const offs = [
+    bus.on('shop:changed', () => batch(sync)),
+    bus.on('economy:changed', () => batch(sync)),
+    bus.on('shop:buy', (p) => {
+      const T = SHOP_TEXT.toast;
+      const text = p.id === 'chest' ? T.chest(p.items) : p.id === 'bagExpand' ? T.bagExpand(state.bagCapacity.value) : T.speed;
+      pushToast(state, { id: ++toastId, text, sub: `−${formatNum(p.price)} ${ECONOMY_TEXT.diamonds}`, color: SHOP_TEXT.toastColor, until: now() + UI_RULES.toastMs });
+    }),
+    bus.on('sim:tick', () => {
+      if (++ticks % 10 !== 0) return;
+      const secs = Math.ceil(src.shop.speedLeftMs(src.now()) / 1000);
+      const pend = src.shop.pendingCount(src.now());
+      if (secs !== state.speedSecs.value || pend !== state.shopPending.value) batch(sync);
     }),
   ];
   return () => {

@@ -80,9 +80,20 @@ export interface EconomyEvents {
   /** Günlük görev ilerlemesi / gün dönümü / alma (UI yeniden okur). */
   'quests:changed': { day: number };
   /** Ödül alındı (giriş veya görev). */
-  'reward:claim': { source: 'login' | 'quest'; id: string; gold: number; stones: number; diamonds: number };
+  'reward:claim': { source: RewardSource; id: string; gold: number; stones: number; diamonds: number };
 }
 
-export interface SimEvents extends CombatEvents, LootEvents, ProgressEvents, SkillEvents, EconomyEvents {}
+/** Ödül kaynağı: giriş, görev (Görev 17), mağaza (üyelik günlüğü / başlangıç paketi), reklam (Görev 18). */
+export type RewardSource = 'login' | 'quest' | 'shop' | 'ad';
+
+/** Mağaza olayları (Görev 18). */
+export interface ShopEvents {
+  /** Mağaza durumu değişti (üyelik, hız, reklam hakkı, yuva). */
+  'shop:changed': Record<string, never>;
+  /** Elmasla ürün alındı. items = sandıktan çıkan eşya sayısı. */
+  'shop:buy': { id: 'chest' | 'bagExpand' | 'speed'; price: number; items: number };
+}
+
+export interface SimEvents extends CombatEvents, LootEvents, ProgressEvents, SkillEvents, EconomyEvents, ShopEvents {}
 
 export type SimEmit = <K extends keyof SimEvents>(type: K, payload: SimEvents[K]) => void;

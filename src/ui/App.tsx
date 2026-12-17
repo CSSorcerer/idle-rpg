@@ -4,7 +4,7 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { AUDIO_TEXT, BOSS_TEXT, ECONOMY_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { AUDIO_TEXT, BOSS_TEXT, ECONOMY_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARITY_NAMES, SHOP_TEXT, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
 import { zoneForStage } from '../sim/zones';
 import { ZONE_TRANSITION } from '../data/zones';
 import { ACTIVE_SKILLS, PASSIVE_SKILLS, SKILL_BRANCHES, SKILL_TREE, type ActiveSkillId, type PassiveSkillId, type SkillBranch } from '../data/skills';
@@ -14,7 +14,8 @@ import { salvageValue, sellValue } from '../sim/inventory';
 import { itemMainValue, itemUpgradeCost, mainValueAt, plusOf } from '../sim/progression';
 import { formatDelta, formatDuration, formatNum, formatTimer, itemTitle, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
 import { NavIcon, SkillIcon, SlotIcon, type NavIconId } from './icons';
-import { findItem, type EconomySource, type Tab, type UiCommands, type UiSource, type UiState } from './state';
+import { findItem, type EconomySource, type ShopCommands, type ShopProductId, type ShopSource, type Tab, type UiCommands, type UiSource, type UiState } from './state';
+import { DIAMOND_PRODUCT_IDS, REAL_PRICE_LABEL, REAL_PRODUCT_IDS, SHOP_RULES, type DiamondProductId, type RealProductId } from '../data/shop';
 import { ECONOMY_RULES, LOGIN_REWARDS, QUEST_IDS, QUESTS, type QuestId, type RewardDef } from '../data/economy';
 import { dayOf, msToNextDay, resolveReward } from '../sim/economy';
 import './ui.css';
@@ -24,6 +25,8 @@ interface Ctx {
   src: UiSource;
   cmd: UiCommands;
   econ: EconomySource;
+  scmd: ShopCommands;
+  shop: ShopSource;
 }
 
 /** Boss HP barı + faz eşiği çizgileri + "Faz n/m" (Görev 13). */
@@ -43,6 +46,7 @@ function BossBar({ s }: Pick<Ctx, 's'>) {
 }
 
 function Hud({ s, src, cmd }: Pick<Ctx, 's' | 'src' | 'cmd'>) {
+  const speed = s.speedSecs.value;
   const hp = s.hp.value;
   const max = s.maxHp.value;
   const ratio = Math.max(0, Math.min(1, hp / max));
@@ -68,6 +72,11 @@ function Hud({ s, src, cmd }: Pick<Ctx, 's' | 'src' | 'cmd'>) {
             {boss ? `BOSS · Aşama ${s.stage.value}` : `Aşama ${s.stage.value}-${Math.max(1, s.wave.value)}`}
           </div>
           {boss ? <div class="boss-timer">{formatTimer(s.bossSecs.value * 1000)}</div> : null}
+          {speed > 0 ? (
+            <div id="hud-speed" class="speed-chip">
+              {SHOP_TEXT.speedHud(formatTimer(speed * 1000))}
+            </div>
+          ) : null}
           {boss ? <BossBar s={s} /> : null}
         </div>
         <div class="hud-chip cp" title="Savaş Gücü">
@@ -606,10 +615,167 @@ function QuestsScreen({ s, cmd, econ }: Ctx) {
   );
 }
 
+const isReal = (id: ShopProductId): id is RealProductId => (REAL_PRODUCT_IDS as readonly string[]).includes(id);
+
+function productDesc(id: ShopProductId, bonus: number, base: number): string {
+  const P = SHOP_TEXT.products;
+  switch (id) {
+    case 'chest':
+      return P.chest.desc(SHOP_RULES.chest.items);
+    case 'bagExpand':
+      return P.bagExpand.desc(SHOP_RULES.bagExpand.slots, base + bonus, base + SHOP_RULES.bagExpand.maxBonus);
+    case 'speed':
+      return P.speed.desc(Math.round(SHOP_RULES.speed.durationMs / 60000));
+    case 'membership':
+      return P.membership.desc(SHOP_RULES.membership.days, SHOP_RULES.membership.dailyDiamonds);
+    case 'starter':
+      return P.starter.desc(SHOP_RULES.starter.reward.diamonds ?? 0);
+  }
+}
+
+/** Mağaza (Görev 18): elmas ürünleri, mock paketler (TEST MODU), üyelik durumu, ödüllü reklam. */
+function ShopScreen({ s, src, scmd, shop }: Ctx) {
+  s.shopVersion.value; // mağaza/elmas değişince yeniden çiz
+  s.diamonds.value;
+  s.bagCapacity.value;
+  const T = SHOP_TEXT;
+  const now = shop.now();
+  const sh = shop.shop;
+  const busy = s.shopBusy.value;
+  const mem = sh.memberStatus(now);
+  const ad = sh.adStatus(now);
+  const base = src.inventory.capacity - sh.inventoryBonus;
+  return (
+    <div class="sheet shop-screen">
+      <div class="sheet-head">
+        <span>{T.title}</span>
+        <span class="hud-chip gem small">
+          <span class="gem-ico sm" />
+          {formatNum(s.diamonds.value)}
+        </span>
+      </div>
+      {shop.testMode ? (
+        <div id="shop-test" class="test-banner">
+          {T.testMode}
+        </div>
+      ) : null}
+      <div class="shop-scroll">
+        <div class="shop-sec">{T.diamondSection}</div>
+        {DIAMOND_PRODUCT_IDS.map((id: DiamondProductId) => {
+          const can = sh.canBuy(id, { diamonds: s.diamonds.value }, now);
+          const left = id === 'speed' && s.speedSecs.value > 0 ? ` · ${formatTimer(s.speedSecs.value * 1000)}` : '';
+          return (
+            <div key={id} class={`shop-card${can === 'max' ? ' maxed' : ''}`} data-product={id}>
+              <div class="shop-main">
+                <div class="shop-name">{T.products[id].name}</div>
+                <div class="shop-desc muted">
+                  {productDesc(id, sh.inventoryBonus, base)}
+                  {left}
+                </div>
+              </div>
+              <button class="btn shop-btn primary" data-act="buy" disabled={can !== 'ok'} onClick={() => (s.shopConfirm.value = id)}>
+                {can === 'max' ? (
+                  T.max
+                ) : (
+                  <>
+                    <span class="gem-ico sm" />
+                    {formatNum(sh.price(id))}
+                  </>
+                )}
+              </button>
+            </div>
+          );
+        })}
+        <div class="shop-sec">{T.realSection}</div>
+        {mem.active ? (
+          <div id="member-status" class="member-status">
+            <span>{T.memberActive(mem.daysLeft)}</span>
+            <button id="member-claim" class="btn primary" disabled={!mem.claimable} onClick={() => scmd.claimMember()}>
+              {mem.claimable ? T.memberClaim(SHOP_RULES.membership.dailyDiamonds) : mem.rollback ? ECONOMY_TEXT.rollback : T.memberClaimed}
+            </button>
+          </div>
+        ) : null}
+        {REAL_PRODUCT_IDS.map((id: RealProductId) => {
+          const owned = id === 'starter' && sh.starterBought;
+          return (
+            <div key={id} class={`shop-card real${owned ? ' maxed' : ''}`} data-product={id}>
+              <div class="shop-main">
+                <div class="shop-name">
+                  {T.products[id].name}
+                  {shop.testMode ? <span class="test-tag">TEST</span> : null}
+                </div>
+                <div class="shop-desc muted">{productDesc(id, sh.inventoryBonus, base)}</div>
+              </div>
+              <button class="btn shop-btn primary" data-act="buy" disabled={owned || busy !== null} onClick={() => (s.shopConfirm.value = id)}>
+                {owned ? T.owned : busy === id ? T.busy : id === 'membership' && mem.active ? `${T.extend} · ${REAL_PRICE_LABEL[id]}` : T.mockPrice(REAL_PRICE_LABEL[id])}
+              </button>
+            </div>
+          );
+        })}
+        <div class="shop-sec">{T.adSection}</div>
+        <div class="shop-card ad" data-product="ad">
+          <div class="shop-main">
+            <div class="shop-name">
+              {T.adDiamonds(SHOP_RULES.ads.diamonds)}
+              {shop.testMode ? <span class="test-tag">TEST</span> : null}
+            </div>
+            <div id="ad-left" class="shop-desc muted">
+              {ad.rollback ? ECONOMY_TEXT.rollback : ad.left > 0 ? T.adLeft(ad.left, SHOP_RULES.ads.dailyLimit) : T.adNone}
+            </div>
+          </div>
+          <button id="ad-diamonds" class="btn shop-btn" disabled={ad.left <= 0 || busy !== null} onClick={() => void scmd.watchAd('diamonds')}>
+            {busy === 'ad:diamonds' ? T.busy : '▶'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Satın alma onay penceresi (Görev 18). */
+function ShopConfirm({ s, scmd, shop }: Ctx) {
+  const id = s.shopConfirm.value;
+  if (!id) return null;
+  const T = SHOP_TEXT;
+  const close = (): void => {
+    s.shopConfirm.value = null;
+  };
+  const ok = (): void => {
+    close();
+    if (isReal(id)) void scmd.buyReal(id);
+    else scmd.buy(id);
+  };
+  return (
+    <div class="modal-backdrop">
+      <div id="shop-confirm" class="modal" role="dialog" aria-modal="true" aria-labelledby="shop-confirm-title">
+        <div id="shop-confirm-title" class="modal-title">
+          {T.confirmTitle}
+        </div>
+        <div class="modal-sub">
+          <b>{T.products[id].name}</b>
+        </div>
+        <div class="modal-sub muted">{isReal(id) ? T.confirmReal(REAL_PRICE_LABEL[id]) : T.confirmDiamonds(shop.shop.price(id))}</div>
+        {isReal(id) && shop.testMode ? <div class="test-banner">{T.testMode}</div> : null}
+        <div class="modal-actions">
+          <button id="shop-cancel" class="btn wide" onClick={close}>
+            {T.cancel}
+          </button>
+          <button id="shop-ok" class="btn primary wide" onClick={ok}>
+            {T.confirm}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Dönüş ekranı (Görev 8): ödül yüklemede uygulanmıştır; "Topla" yalnızca özeti kapatır. */
-function OfflineModal({ s }: Ctx) {
+function OfflineModal({ s, scmd, shop }: Ctx) {
   const r = s.offline.value;
   if (!r) return null;
+  s.shopVersion.value;
+  const ad = shop.shop.adStatus(shop.now());
+  const busy = s.shopBusy.value;
   const T = OFFLINE_TEXT;
   const best = r.bestRarity;
   const extra = [r.equipped > 0 ? `${r.equipped} ${T.equipped}` : '', r.sold > 0 ? `${r.sold} ${T.sold}` : ''].filter(Boolean).join(' · ');
@@ -665,7 +831,17 @@ function OfflineModal({ s }: Ctx) {
             </div>
           ) : null}
         </div>
-        <button id="offline-collect" class="btn primary wide" onClick={() => (s.offline.value = null)}>
+        {r.doubled ? (
+          <div id="offline-doubled" class="modal-sub doubled">
+            {SHOP_TEXT.doubled}
+          </div>
+        ) : ad.left > 0 ? (
+          <button id="offline-ad" class="btn wide ad-btn" disabled={busy !== null} onClick={() => void scmd.watchAd('offlineDouble')}>
+            {busy === 'ad:offlineDouble' ? SHOP_TEXT.busy : SHOP_TEXT.adDouble(ad.left)}
+            {shop.testMode ? <span class="test-tag">TEST</span> : null}
+          </button>
+        ) : null}
+        <button id="offline-collect" class="btn primary wide" disabled={busy !== null} onClick={() => (s.offline.value = null)}>
           {T.collect}
         </button>
       </div>
@@ -678,6 +854,7 @@ const TABS: { id: Tab; label: string; icon: NavIconId }[] = [
   { id: 'inventory', label: 'Envanter', icon: 'inventory' },
   { id: 'skills', label: 'Yetenek', icon: 'skills' },
   { id: 'quests', label: ECONOMY_TEXT.tab, icon: 'quests' },
+  { id: 'shop', label: SHOP_TEXT.tab, icon: 'shop' },
   { id: 'settings', label: 'Ayarlar', icon: 'settings' },
 ];
 
@@ -702,6 +879,7 @@ function Nav({ s }: Ctx) {
           {t.id === 'inventory' && full ? <span class="badge">!</span> : null}
           {t.id === 'skills' && s.skillPoints.value > 0 ? <span class="badge pts">{s.skillPoints.value}</span> : null}
           {t.id === 'quests' && s.pendingRewards.value > 0 ? <span class="badge pts">{s.pendingRewards.value}</span> : null}
+          {t.id === 'shop' && s.shopPending.value > 0 ? <span class="badge pts">{s.shopPending.value}</span> : null}
         </button>
       ))}
     </nav>
@@ -718,19 +896,21 @@ function App(ctx: Ctx) {
       {tab === 'inventory' ? <InventoryScreen {...ctx} /> : null}
       {tab === 'skills' ? <SkillsScreen {...ctx} /> : null}
       {tab === 'quests' ? <QuestsScreen {...ctx} /> : null}
+      {tab === 'shop' ? <ShopScreen {...ctx} /> : null}
       {tab === 'settings' ? <SettingsScreen {...ctx} /> : null}
       <Nav {...ctx} />
       <OfflineModal {...ctx} />
+      <ShopConfirm {...ctx} />
     </div>
   );
 }
 
 /** UI'yi `root` içine bağla. Döner: kaldırma fonksiyonu. */
-export function mountUi(root: HTMLElement, s: UiState, src: UiSource, cmd: UiCommands, econ: EconomySource): () => void {
+export function mountUi(root: HTMLElement, s: UiState, src: UiSource, cmd: UiCommands, econ: EconomySource, scmd: ShopCommands, shop: ShopSource): () => void {
   const host = document.createElement('div');
   host.id = 'ui-app';
   root.appendChild(host);
-  render(<App s={s} src={src} cmd={cmd} econ={econ} />, host);
+  render(<App s={s} src={src} cmd={cmd} econ={econ} scmd={scmd} shop={shop} />, host);
   return () => {
     render(null, host);
     host.remove();

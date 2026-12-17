@@ -268,9 +268,11 @@ export const LOOT_SFX: Partial<Record<RarityId, SfxId>> = {
 };
 
 /** Ödül kaynağı → sfx (Görev 17). */
-export const REWARD_SFX: Record<'login' | 'quest', SfxId> = {
+export const REWARD_SFX: Record<'login' | 'quest' | 'shop' | 'ad', SfxId> = {
   login: 'reward',
   quest: 'reward',
+  shop: 'reward',
+  ad: 'reward',
 };
 
 export const AUDIO_RULES = {

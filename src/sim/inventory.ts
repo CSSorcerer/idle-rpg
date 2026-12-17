@@ -38,7 +38,9 @@ export function salvageValue(item: Item): { gold: number; stones: number } {
 }
 
 export class Inventory {
-  readonly capacity: number;
+  /** Temel çanta kapasitesi; mağaza genişletmesi `bonusCapacity` (Görev 18). */
+  readonly baseCapacity: number;
+  bonusCapacity = 0;
   /** Çanta (kuşanılmamış eşyalar), ekleme sırasıyla. */
   readonly items: Item[] = [];
   readonly equipped: Equipped;
@@ -54,11 +56,23 @@ export class Inventory {
   emit: SimEmit;
 
   constructor(opts: InventoryOptions = {}) {
-    this.capacity = opts.capacity ?? INVENTORY_RULES.capacity;
+    this.baseCapacity = opts.capacity ?? INVENTORY_RULES.capacity;
     this.autoEquip = opts.autoEquip ?? true;
     this.emit = opts.emit ?? noopEmit;
     this.equipped = {} as Equipped;
     for (const s of SLOTS) this.equipped[s] = null;
+  }
+
+  get capacity(): number {
+    return this.baseCapacity + this.bonusCapacity;
+  }
+
+  /** Ek kapasiteyi ayarla (Görev 18: mağaza genişletmesi / kayıt yükleme). */
+  setBonusCapacity(n: number): void {
+    const v = Math.max(0, Math.floor(n));
+    if (v === this.bonusCapacity) return;
+    this.bonusCapacity = v;
+    this.changed();
   }
 
   get count(): number {

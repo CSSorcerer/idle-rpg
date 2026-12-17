@@ -1,6 +1,7 @@
 /** Sim'in yaydığı olaylar (Görev 4). `core/events.ts` GameEvents bunları içerir; render Görev 5'te dinler. */
 import type { EnemyId } from '../data/enemies';
 import type { SlotId } from '../data/items';
+import type { ActiveSkillId } from '../data/skills';
 import type { Item } from './items';
 
 export type Side = 'hero' | 'enemy';
@@ -17,8 +18,8 @@ export interface CombatEvents {
   'combat:spawn': { uid: number; enemyId: EnemyId; slot: number; maxHp: number; boss: boolean };
   /** Saldırı başladı; vuruş windupMs sonra (animasyon senkronu). */
   'combat:attack': { attacker: number; target: number; windupMs: number };
-  /** Vuruş isabet etti. hp = hedefin kalan HP'si. */
-  'combat:hit': { attacker: number; target: number; amount: number; crit: boolean; hp: number };
+  /** Vuruş isabet etti. hp = hedefin kalan HP'si. skill = yetenek vuruşuysa yetenek kimliği (Görev 10). */
+  'combat:hit': { attacker: number; target: number; amount: number; crit: boolean; hp: number; skill?: ActiveSkillId };
   'combat:death': { uid: number; side: Side };
   /** Başarısızlık sonrası canlı düşman sahneden kaldırıldı (ölüm animasyonu yok). */
   'combat:despawn': { uid: number };
@@ -51,6 +52,14 @@ export interface ProgressEvents {
   'hero:levelup': { level: number; prev: number; maxHp: number; hp: number; cp: number };
 }
 
-export interface SimEvents extends CombatEvents, LootEvents, ProgressEvents {}
+/** Yetenek olayları (Görev 10). */
+export interface SkillEvents {
+  /** Kahraman aktif yetenek kullandı; ilk vuruş windupMs sonra. targets = o andaki hedef uid'leri. */
+  'skill:cast': { skill: ActiveSkillId; attacker: number; targets: number[]; windupMs: number };
+  /** Yetenek ağacı değişti (öğren/sıfırla/yükle). points = harcanmamış puan. */
+  'skills:changed': { points: number; cp: number; maxHp: number };
+}
+
+export interface SimEvents extends CombatEvents, LootEvents, ProgressEvents, SkillEvents {}
 
 export type SimEmit = <K extends keyof SimEvents>(type: K, payload: SimEvents[K]) => void;

@@ -126,4 +126,4 @@ export const INVENTORY_RULES = {
  * CP (savaş gücü) ağırlıkları: CP = offense × offenseW + hp × hpW + def × defW.
  * offense = ATK × (1 + critRate × (critDmg − 1)) × atkSpeed (beklenen vuruş gücü / sn).
  */
-export const POWER_WEIGHTS = { offense: 8, hp: 0.5, def: 4 } as const;
+export const POWER_WEIGHTS = { offense: 8, hp: 0.5, def: 4, lifesteal: 6 } as const;

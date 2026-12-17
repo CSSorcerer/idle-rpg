@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KILL_XP, UPGRADE_RULES, XP_CURVE } from '../../src/data/progression';
 import { ITEM_BASES, type ItemBaseId } from '../../src/data/items';
-import { parseSave, SaveError } from '../../src/save/schema';
+import { parseSave, SaveError, SAVE_VERSION } from '../../src/save/schema';
 import { restoreCombat, snapshot } from '../../src/save/serialize';
 import { Combat } from '../../src/sim/Combat';
 import type { SimEvents } from '../../src/sim/events';
@@ -203,7 +203,7 @@ describe('kayıt v2', () => {
     for (const it of v1.inventory.items) delete it.plus;
     for (const k of Object.keys(v1.inventory.equipped)) if (v1.inventory.equipped[k]) delete v1.inventory.equipped[k].plus;
     const s = parseSave(JSON.stringify(v1));
-    expect(s.version).toBe(2);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.heroXp).toBe(0);
     expect(s.heroLevel).toBe(c.hero.level);
     const all = [...s.inventory.items, ...Object.values(s.inventory.equipped)].filter(Boolean) as Item[];

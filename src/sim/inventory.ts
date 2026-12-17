@@ -6,6 +6,7 @@ import { INVENTORY_RULES, RARITY_DEFS, SLOTS, type SlotId } from '../data/items'
 import type { DropOutcome, SimEmit } from './events';
 import type { Item } from './items';
 import { heroPower } from './power';
+import type { SkillTree } from './skills';
 import { roundAmount } from './num';
 import { itemUpgradeCost, plusOf } from './progression';
 import { UPGRADE_RULES } from '../data/progression';
@@ -46,6 +47,8 @@ export class Inventory {
   autoEquip: boolean;
   /** Kahraman seviyesi (CP karşılaştırması için) — Combat günceller. */
   heroLevel = 1;
+  /** Kahramanın yetenek ağacı (CP karşılaştırması için) — Combat bağlar (Görev 10). */
+  skills: SkillTree | null = null;
   /** Ekipman değişince çağrılır (Combat kahraman statlarını yeniler ve `hero:equip` yayar). */
   onGearChange: ((slot: SlotId, item: Item | null) => void) | null = null;
   emit: SimEmit;
@@ -71,14 +74,14 @@ export class Inventory {
   }
 
   power(): number {
-    return heroPower(this.heroLevel, this.equippedList());
+    return heroPower(this.heroLevel, this.equippedList(), this.skills);
   }
 
   /** Bu eşyayı kuşanınca CP ne kadar değişir (aynı yuvadakinin yerine). */
   powerDelta(item: Item): number {
     const cur = this.power();
     const gear = SLOTS.map((s) => (s === item.slot ? item : this.equipped[s]));
-    return heroPower(this.heroLevel, gear) - cur;
+    return heroPower(this.heroLevel, gear, this.skills) - cur;
   }
 
   find(uid: number): Item | null {

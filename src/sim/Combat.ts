@@ -21,6 +21,8 @@ import { combatPower } from './power';
 import { attackIntervalMs, enemyStats, heroStats } from './stats';
 import { roundAmount } from './num';
 import { addXp, killXp, xpToNext, type LevelState } from './progression';
+import { skillAttackRate, SkillTree, type LearnResult, type SkillRanks } from './skills';
+import type { ActiveSkillDef, ActiveSkillId } from '../data/skills';
 
 export interface SimUnit {
   uid: number;
@@ -60,6 +62,8 @@ export interface CombatOptions {
   loot?: boolean;
   /** false → öldürme XP'si verilmez (sabit seviyeli test/karşılaştırma). */
   xp?: boolean;
+  /** Başlangıç yetenek rank'ları (Görev 10). */
+  skills?: SkillRanks;
 }
 
 export interface CombatCounters {
@@ -78,6 +82,9 @@ export interface CombatCounters {
   /** Kazanılan XP / atlanan seviye (Görev 9). */
   xp: number;
   levelUps: number;
+  /** Yetenek kullanımı / can çalma ile iyileşme (Görev 10). */
+  skillCasts: number;
+  lifesteal: number;
 }
 
 const noopEmit: SimEmit = () => {};
@@ -133,7 +140,19 @@ export class Combat {
     items: 0,
     xp: 0,
     levelUps: 0,
+    skillCasts: 0,
+    lifesteal: 0,
   };
+  /** Yetenek ağacı (Görev 10). Değiştirmek için `learnSkill`/`resetSkills`. */
+  readonly skills = new SkillTree();
+  /** Öğrenilmiş aktifler (öncelik sırası) — `refreshHero` günceller. */
+  actives: readonly ActiveSkillDef[] = [];
+  /** Aktif yetenek bekleme süreleri (ms; ≤0 = hazır). Yalnızca savaşta düşer. */
+  readonly skillTimers: Record<ActiveSkillId, number> = { cleave: 0, shadowStrike: 0, bloodDrain: 0 };
+  /** Kahramanın bekleyen yeteneği (null = normal saldırı / boşta) ve kalan vuruş sayısı. */
+  castSkill: ActiveSkillDef | null = null;
+  castHitsLeft = 0;
+  private skillRate = 0;
   /** Mevcut seviyedeki XP birikimi (seviye `hero.level`). */
   heroXp = 0;
   private readonly lvl: LevelState = { level: 1, xp: 0 };
@@ -166,6 +185,8 @@ export class Combat {
     this.xpEnabled = opts.xp ?? true;
     this.inventory = opts.inventory ?? new Inventory();
     this.inventory.emit = this.emit;
+    this.inventory.skills = this.skills;
+    if (opts.skills) this.skills.load(opts.skills, opts.heroLevel ?? 1);
     this.inventory.onGearChange = (slot, item) => {
       this.refreshHero();
       this.emit('hero:equip', { slot, item, cp: this.heroPower, maxHp: this.hero.maxHp });
@@ -230,7 +251,9 @@ export class Combat {
   refreshHero(): void {
     const h = this.hero;
     const ratio = h.maxHp > 0 && h.hp > 0 ? h.hp / h.maxHp : 1;
-    h.stats = heroStats(h.level, this.inventory.equippedList());
+    h.stats = heroStats(h.level, this.inventory.equippedList(), this.skills.bonus());
+    this.actives = this.skills.actives();
+    this.skillRate = skillAttackRate(this.actives);
     h.maxHp = h.stats.hp;
     h.hp = h.alive ? Math.max(1, Math.round(h.maxHp * ratio)) : 0;
     h.intervalMs = attackIntervalMs(h.stats);
@@ -239,7 +262,39 @@ export class Combat {
 
   /** Kahramanın güncel CP'si. */
   get heroPower(): number {
-    return combatPower(this.hero.stats);
+    return combatPower(this.hero.stats, this.skillRate);
+  }
+
+  /** Harcanmamış yetenek puanı. */
+  get skillPoints(): number {
+    return this.skills.available(this.hero.level);
+  }
+
+  /** Yetenek bekleme oranı: 1 = yeni kullanıldı, 0 = hazır. */
+  skillCooldown(id: ActiveSkillId, def: ActiveSkillDef): number {
+    return Math.max(0, Math.min(1, this.skillTimers[id] / def.cooldownMs));
+  }
+
+  /** Bir yetenek rank'ı öğren (UI komutu). Başarılıysa statlar yenilenir, `skills:changed` yayılır. */
+  learnSkill(id: string): LearnResult {
+    const r = this.skills.learn(id, this.hero.level);
+    if (r === 'ok') this.skillsChanged();
+    return r;
+  }
+
+  /** Tüm yetenek puanlarını geri ver. */
+  resetSkills(): boolean {
+    if (!this.skills.reset()) return false;
+    this.skillsChanged();
+    return true;
+  }
+
+  /** Ağaç dışarıdan değiştiyse (kayıt yükleme) çağır. */
+  skillsChanged(): void {
+    this.refreshHero();
+    for (const id in this.skillTimers) if (!this.skills.rank(id as ActiveSkillId)) this.skillTimers[id as ActiveSkillId] = 0;
+    if (this.castSkill && !this.skills.rank(this.castSkill.id)) this.clearHeroAction();
+    this.emit('skills:changed', { points: this.skillPoints, cp: this.heroPower, maxHp: this.hero.maxHp });
   }
 
   /** Savaş RNG durumu (kayıt, Görev 8). */
@@ -283,7 +338,8 @@ export class Combat {
       if (e.alive && this.resolvePending(e, dt)) return;
     }
 
-    // 2) Saldırı zamanlayıcıları.
+    // 2) Yetenekler (normal saldırıdan önce: ikisi aynı anda hazırsa yetenek kazanır), saldırı zamanlayıcıları.
+    this.tickSkills(dt);
     this.tickAttack(this.hero, dt);
     for (let i = 0; i < this.enemyCount; i++) {
       const e = this.enemies[i]!;
@@ -321,6 +377,7 @@ export class Combat {
       k = Math.min(k, t(u.timerMs));
     };
     consider(this.hero);
+    for (const sk of this.actives) k = Math.min(k, t(this.skillTimers[sk.id]));
     for (let i = 0; i < this.enemyCount; i++) {
       const e = this.enemies[i]!;
       if (e.alive) consider(e);
@@ -343,6 +400,7 @@ export class Combat {
       u.timerMs -= d;
     };
     dec(this.hero);
+    for (const sk of this.actives) this.skillTimers[sk.id] -= d;
     for (let i = 0; i < this.enemyCount; i++) {
       const e = this.enemies[i]!;
       if (e.alive) dec(e);
@@ -363,12 +421,64 @@ export class Combat {
     this.emit('combat:attack', { attacker: u.uid, target: target.uid, windupMs: u.windupMs });
   }
 
+  /** Yetenek bekleme süreleri; kahraman boştaysa en öncelikli hazır yeteneği başlat. */
+  private tickSkills(dt: number): void {
+    const h = this.hero;
+    let ready: ActiveSkillDef | null = null;
+    for (const sk of this.actives) {
+      this.skillTimers[sk.id] -= dt;
+      if (!ready && this.skillTimers[sk.id] <= 0) ready = sk;
+    }
+    if (!ready || h.pendingMs >= 0 || !h.alive) return;
+    const front = this.frontEnemy();
+    if (!front) return;
+    this.skillTimers[ready.id] = ready.cooldownMs;
+    this.castSkill = ready;
+    this.castHitsLeft = ready.hits;
+    h.pendingMs = ready.windupMs;
+    h.pendingTarget = front.uid;
+    this.counters.skillCasts++;
+    this.emit('skill:cast', { skill: ready.id, attacker: h.uid, targets: this.frontTargets(ready.targets), windupMs: ready.windupMs });
+  }
+
+  /** Öndeki canlı düşmandan başlayarak en çok `n` hedef uid'i. */
+  private frontTargets(n: number): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < this.enemyCount && out.length < n; i++) {
+      const e = this.enemies[i]!;
+      if (e.alive) out.push(e.uid);
+    }
+    return out;
+  }
+
+  /** Yetenek vuruşu: öndeki `targets` canlı düşmana; çok vuruşluysa sonraki vuruş `hitIntervalMs` sonra. */
+  private resolveSkill(sk: ActiveSkillDef): boolean {
+    this.castHitsLeft--;
+    let n = 0;
+    for (let i = 0; i < this.enemyCount && n < sk.targets; i++) {
+      const e = this.enemies[i]!;
+      if (!e.alive) continue;
+      n++;
+      if (this.applyHit(this.hero, e, sk)) return true;
+    }
+    if (n > 0 && this.castHitsLeft > 0) this.hero.pendingMs = Math.max(this.stepMs, sk.hitIntervalMs);
+    else this.castSkill = null;
+    return false;
+  }
+
+  private clearHeroAction(): void {
+    this.hero.pendingMs = -1;
+    this.castSkill = null;
+    this.castHitsLeft = 0;
+  }
+
   /** Döner: true → savaş akışı değişti (dalga bitti / başarısızlık), bu tick'te dur. */
   private resolvePending(u: SimUnit, dt: number): boolean {
     if (u.pendingMs < 0) return false;
     u.pendingMs -= dt;
     if (u.pendingMs > 0) return false;
     u.pendingMs = -1;
+    if (u.side === 'hero' && this.castSkill) return this.resolveSkill(this.castSkill);
     let target: SimUnit | null;
     if (u.side === 'hero') {
       target = this.enemyByUid(u.pendingTarget);
@@ -380,14 +490,16 @@ export class Combat {
     return this.applyHit(u, target);
   }
 
-  private applyHit(a: SimUnit, t: SimUnit): boolean {
-    const r = rollDamage(a.stats, t.stats.def, a.level, this.rng, 1, this.roll);
+  private applyHit(a: SimUnit, t: SimUnit, skill: ActiveSkillDef | null = null): boolean {
+    const r = rollDamage(a.stats, t.stats.def, a.level, this.rng, skill ? skill.skillMult : 1, this.roll);
     t.hp = Math.max(0, t.hp - r.amount);
     this.counters.hits++;
     if (r.crit) this.counters.crits++;
     if (a.side === 'hero') this.counters.damageDealt += r.amount;
     else this.counters.damageTaken += r.amount;
-    this.emit('combat:hit', { attacker: a.uid, target: t.uid, amount: r.amount, crit: r.crit, hp: t.hp });
+    if (skill) this.emit('combat:hit', { attacker: a.uid, target: t.uid, amount: r.amount, crit: r.crit, hp: t.hp, skill: skill.id });
+    else this.emit('combat:hit', { attacker: a.uid, target: t.uid, amount: r.amount, crit: r.crit, hp: t.hp });
+    if (a.side === 'hero') this.lifesteal(r.amount, (a.stats.lifesteal ?? 0) + (skill ? skill.lifesteal : 0));
     if (t.hp > 0) return false;
 
     t.alive = false;
@@ -408,9 +520,20 @@ export class Combat {
     return false;
   }
 
+  /** Can çalma: verilen hasarın `ratio` kadarı kahramana HP olarak döner. */
+  private lifesteal(amount: number, ratio: number): void {
+    const h = this.hero;
+    if (!(ratio > 0) || !h.alive || h.hp >= h.maxHp) return;
+    const heal = Math.min(h.maxHp - h.hp, roundAmount(amount * ratio, 0));
+    if (heal <= 0) return;
+    h.hp += heal;
+    this.counters.lifesteal += heal;
+    this.emit('hero:heal', { hp: h.hp, maxHp: h.maxHp });
+  }
+
   private waveCleared(): void {
     const h = this.hero;
-    h.pendingMs = -1;
+    this.clearHeroAction();
     this.counters.wavesCleared++;
     this.emit('wave:clear', { stage: this.stage, wave: this.wave });
     const boss = this.isBossStage;
@@ -446,7 +569,7 @@ export class Combat {
       }
     }
     this.enemyCount = 0;
-    this.hero.pendingMs = -1;
+    this.clearHeroAction();
     this.wave = 0;
     this.enterWait('restart', WAVE_RULES.restartDelayMs);
   }
@@ -481,7 +604,7 @@ export class Combat {
     const h = this.hero;
     h.alive = true;
     h.hp = h.maxHp;
-    h.pendingMs = -1;
+    this.clearHeroAction();
     this.wave = 0;
     this.emit('hero:heal', { hp: h.hp, maxHp: h.maxHp });
     this.emit('stage:start', { stage: this.stage, boss: this.isBossStage, farming: this.farming });
@@ -515,7 +638,7 @@ export class Combat {
       this.emit('combat:spawn', { uid: e.uid, enemyId: id, slot: i, maxHp: e.maxHp, boss });
     }
     this.hero.timerMs = 0;
-    this.hero.pendingMs = -1;
+    this.clearHeroAction();
     this.bossTimerMs = boss ? BOSS_RULES.timeLimitMs : 0;
     this.phase = 'fight';
   }

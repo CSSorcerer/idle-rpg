@@ -230,3 +230,36 @@ describe('UI komutları', () => {
     expect(state.cp.value).toBe(combat.heroPower);
   });
 });
+
+describe('yetenek komutları (Görev 10)', () => {
+  it('learnSkill/resetSkills: puan + CP sinyalleri, bekleme oranları tick ile güncellenir', () => {
+    const { combat, state, cmd, tick } = setup();
+    expect(state.skillPoints.value).toBe(combat.skillPoints);
+    const v0 = state.skillVersion.value;
+    const cp0 = state.cp.value;
+    expect(cmd.learnSkill('cleave')).toBe('ok');
+    expect(state.skillPoints.value).toBe(combat.skillPoints);
+    expect(state.skillVersion.value).toBeGreaterThan(v0);
+    expect(state.cp.value).toBe(combat.heroPower);
+    expect(state.cp.value).toBeGreaterThan(cp0);
+    expect(cmd.learnSkill('cleave')).toBe('max');
+    expect(cmd.learnSkill('bladeMastery')).toBe('level');
+    tick(3);
+    expect(combat.counters.skillCasts).toBe(1);
+    expect(state.cooldowns.cleave.value).toBeGreaterThan(0.9);
+    expect(state.cooldowns.shadowStrike.value).toBe(0);
+    tick(30);
+    expect(state.cooldowns.cleave.value).toBeLessThan(0.95);
+    expect(cmd.resetSkills()).toBe(true);
+    expect(state.skillPoints.value).toBe(combat.skillPoints);
+    expect(state.cooldowns.cleave.value).toBe(0);
+    expect(state.cp.value).toBe(combat.heroPower);
+  });
+
+  it('seviye atlayınca puan sinyali artar', () => {
+    const { combat, state } = setup();
+    const p0 = state.skillPoints.value;
+    combat.gainXp(combat.heroXpNext);
+    expect(state.skillPoints.value).toBe(p0 + 1);
+  });
+});

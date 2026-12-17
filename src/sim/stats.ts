@@ -9,12 +9,14 @@ import {
 } from '../data/combat';
 import type { EnemyId } from '../data/enemies';
 import { applyGear, sumGear, type Item } from './items';
+import type { SkillBonus } from './skills';
 import { compound, roundAmount } from './num';
 
 /**
- * Kahraman statları: seviye (1 = taban) + kuşanılmış ekipman (Görev 6). Yetenek bonusları Görev 10'da.
+ * Kahraman statları: seviye (1 = taban) + kuşanılmış ekipman (Görev 6) + yetenek pasifleri (Görev 10).
+ * Pasif yüzdeler ekipman yüzdeleriyle toplanır (düz ekle → yüzde çarp); can çalma yalnızca pasiften.
  */
-export function heroStats(level = 1, gear: Iterable<Item | null | undefined> = []): CombatStats {
+export function heroStats(level = 1, gear: Iterable<Item | null | undefined> = [], skills: SkillBonus | null = null): CombatStats {
   const b = HERO_BASE.stats;
   const n = Math.max(0, level - 1);
   const base: CombatStats = {
@@ -23,7 +25,16 @@ export function heroStats(level = 1, gear: Iterable<Item | null | undefined> = [
     atk: b.atk + HERO_PER_LEVEL.atk * n,
     def: b.def + HERO_PER_LEVEL.def * n,
   };
-  return applyGear(base, sumGear(gear));
+  const g = sumGear(gear);
+  if (!skills) return applyGear(base, g);
+  g.atkPct += skills.atkPct;
+  g.hpPct += skills.hpPct;
+  g.critRate += skills.critRate;
+  g.critDmg += skills.critDmg;
+  g.atkSpeed += skills.atkSpeed;
+  const s = applyGear(base, g);
+  if (skills.lifesteal > 0) s.lifesteal = skills.lifesteal;
+  return s;
 }
 
 /** Düşman statları: taban × aşama büyümesi (× boss çarpanları). HP/ATK/DEF tamsayıya yuvarlanır. */

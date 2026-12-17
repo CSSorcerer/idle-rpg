@@ -3,7 +3,8 @@
  * Sim'e yazmaz. Düşman görünümleri tür başına havuzlanır (seed sayısı `COMBAT_VIEW.seedsPerType` ile sınırlı),
  * yuva → arena konumu `ArenaDef.layout.enemies`. Akış:
  *  spawn → yerden yükselme · attack → Attack1 (vuruş karesi windupMs'e hizalı) · hit → Hit + sayı + sarsıntı ·
- *  death → Death, sonra solup havuza dönüş · despawn → solup kaybolma · stage:start → kahraman yeniden doğar.
+ *  death → Death, sonra solup havuza dönüş · despawn → solup kaybolma · stage:start → kahraman yeniden doğar ·
+ *  skill:cast → Skill1..3 (vuruş karesi windupMs'e hizalı) + yetenek efekti · yetenek vuruşu → renkli sayı + kıvılcım (Görev 10).
  * update() tahsissiz.
  */
 import { Group, Material, Mesh, type Object3D } from 'three';
@@ -18,6 +19,8 @@ import { createCharacter } from '../procgen/characters';
 import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
 import { AnimationController } from '../entities/AnimationController';
 import { DamageNumbers } from '../vfx/DamageNumbers';
+import { SkillVfx } from '../vfx/SkillVfx';
+import { ACTIVE_SKILLS, type ActiveSkillId } from '../data/skills';
 
 export type ViewState = 'free' | 'spawn' | 'alive' | 'dying' | 'fade';
 
@@ -49,6 +52,7 @@ export class CombatView {
   readonly hero: Object3D;
   readonly heroAnim: AnimationController;
   readonly numbers = new DamageNumbers();
+  readonly vfx = new SkillVfx();
   /** Oluşturulmuş tüm düşman görünümleri (havuz). */
   readonly pool: EnemyView[] = [];
   /** Canlı sim birimi uid → görünüm (ölünce/despawn olunca silinir). */
@@ -72,13 +76,14 @@ export class CombatView {
     this.hero.rotation.y = Math.PI; // -Z'ye (düşman tarafına) bak
     this.heroAnim = new AnimationController(this.hero);
     this.heroNumberHeight = COMBAT_VIEW.numberHeight.humanoid;
-    this.root.add(this.hero, this.numbers.mesh);
+    this.root.add(this.hero, this.numbers.mesh, this.vfx.points);
     if (opts.freeze) this.freezePose(this.heroAnim);
 
     const on = <K extends keyof GameEvents>(k: K, fn: (p: GameEvents[K]) => void) => this.offs.push(bus.on(k, fn));
     on('combat:spawn', (p) => this.onSpawn(p.uid, p.enemyId, p.slot, p.boss));
     on('combat:attack', (p) => this.onAttack(p.attacker, p.target, p.windupMs));
-    on('combat:hit', (p) => this.onHit(p.attacker, p.target, p.amount, p.crit));
+    on('combat:hit', (p) => this.onHit(p.attacker, p.target, p.amount, p.crit, p.skill));
+    on('skill:cast', (p) => this.onSkillCast(p.skill, p.targets, p.windupMs));
     on('combat:death', (p) => this.onDeath(p.uid));
     on('combat:despawn', (p) => this.onDespawn(p.uid));
     on('stage:start', () => this.onStageStart());
@@ -132,22 +137,55 @@ export class CombatView {
     this.byUid.get(attacker)?.anim.playSynced('Attack1', windupMs / 1000);
   }
 
-  private onHit(attacker: number, target: number, amount: number, crit: boolean): void {
+  /** Yetenek: kahraman klibi (vuruş karesi windup'a hizalı) + başlangıç efekti. */
+  private onSkillCast(id: ActiveSkillId, targets: readonly number[], windupMs: number): void {
+    const def = ACTIVE_SKILLS[id];
+    const t = this.byUid.get(targets[0] ?? -1);
+    if (t) this.heroTargetUid = t.uid;
+    if (!this.frozen) this.heroAnim.playSynced(def.clip, windupMs / 1000);
+    const h = this.hero.position;
+    const lead = windupMs / 1000;
+    if (id === 'cleave') {
+      // Yay kahramanın hedefe dönük yönünde (henüz dönmediyse hedefin yönü).
+      const yaw = t ? Math.atan2(t.object.position.x - h.x, t.object.position.z - h.z) : this.hero.rotation.y;
+      this.vfx.cleave(h.x, h.z, yaw, def.color, Math.max(0, lead - 0.05));
+    } else if (id === 'shadowStrike') {
+      if (t) this.vfx.shadowTrail(h.x, h.z, t.object.position.x, t.object.position.z, def.color, Math.max(0, lead - 0.15));
+    } else {
+      this.vfx.gather(h.x, COMBAT_VIEW.skillFx.handHeight, h.z, def.color);
+    }
+  }
+
+  private onHit(attacker: number, target: number, amount: number, crit: boolean, skill?: ActiveSkillId): void {
     const S = COMBAT_VIEW.shake;
     if (target === HERO_UID) {
       const h = this.hero.position;
       this.numbers.spawn(h.x, this.heroNumberHeight, h.z, amount, 'hero');
-      if (!this.frozen && this.heroAnim.clip !== 'Attack1') this.heroAnim.play('Hit');
+      if (!this.frozen && !isAttackClip(this.heroAnim.clip)) this.heroAnim.play('Hit');
       this.shake(crit ? S.heroCrit : S.heroHit);
       return;
     }
     const v = this.byUid.get(target);
     if (v) {
       const p = v.object.position;
-      this.numbers.spawn(p.x, v.numberHeight * v.scale, p.z, amount, crit ? 'crit' : 'normal');
-      if (!this.frozen && v.anim.clip !== 'Attack1') v.anim.play('Hit');
+      const y = v.numberHeight * v.scale;
+      if (skill) {
+        const def = ACTIVE_SKILLS[skill];
+        this.numbers.spawn(p.x, y, p.z, amount, crit ? 'skillCrit' : 'skill', def.color);
+        const fy = y * COMBAT_VIEW.skillFx.hitHeight;
+        if (skill === 'bloodDrain') {
+          const h = this.hero.position;
+          this.vfx.burst(p.x, fy, p.z, def.color, 'blood');
+          this.vfx.bloodFlow(p.x, fy, p.z, h.x, COMBAT_VIEW.skillFx.handHeight, h.z, def.color);
+        } else {
+          this.vfx.burst(p.x, fy, p.z, def.color, skill === 'shadowStrike' ? 'shadow' : 'hit');
+        }
+      } else {
+        this.numbers.spawn(p.x, y, p.z, amount, crit ? 'crit' : 'normal');
+      }
+      if (!this.frozen && !isAttackClip(v.anim.clip)) v.anim.play('Hit');
     }
-    if (attacker === HERO_UID) this.shake(crit ? S.crit : S.hit);
+    if (attacker === HERO_UID) this.shake(skill ? S.skill : crit ? S.crit : S.hit);
   }
 
   private onDeath(uid: number): void {
@@ -224,6 +262,7 @@ export class CombatView {
     this.faceTarget(dt);
     if (!this.frozen) this.heroAnim.update(dt);
     this.numbers.update(dt);
+    this.vfx.update(dt);
   }
 
   dispose(): void {
@@ -235,6 +274,7 @@ export class CombatView {
     }
     this.heroAnim.dispose();
     this.numbers.dispose();
+    this.vfx.dispose();
     this.root.removeFromParent();
   }
 
@@ -301,6 +341,11 @@ export class CombatView {
   private shake(strength: number): void {
     if (strength > 0) this.bus.emit('camera:shake', { strength });
   }
+}
+
+/** Saldırı/yetenek klibi oynuyorsa Hit ile kesilmez. */
+function isAttackClip(name: string): boolean {
+  return name === 'Attack1' || name === 'Skill1' || name === 'Skill2' || name === 'Skill3';
 }
 
 /** Görünümün malzemelerini klonlar (paylaşılan önbellek malzemeleri solmadan etkilenmesin). */

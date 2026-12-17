@@ -21,7 +21,9 @@ export const COMBAT_VIEW = {
   /** Hasar sayısının çıktığı yükseklik (ölçek 1'de). */
   numberHeight: { humanoid: 2.0, quadruped: 1.25 },
   /** Kamera sarsıntısı (trauma). 0 = yok. */
-  shake: { hit: 0.1, crit: 0.38, kill: 0.22, heroHit: 0, heroCrit: 0.16, heroDeath: 0.7 },
+  shake: { hit: 0.1, crit: 0.38, kill: 0.22, heroHit: 0, heroCrit: 0.16, heroDeath: 0.7, skill: 0.3 },
+  /** Yetenek efekti konumları (Görev 10): kahramanın el yüksekliği, hedefte kıvılcım yüksekliği (sayı yüksekliği oranı). */
+  skillFx: { handHeight: 1.2, hitHeight: 0.55 },
   /** Kahraman yeniden doğuşunda crossfade. */
   reviveFade: 0.35,
 } as const;
@@ -38,6 +40,8 @@ export const DAMAGE_NUMBERS = {
   /** Karakter yüksekliği (m). */
   size: 0.3,
   critSize: 0.48,
+  /** Yetenek sayıları bu çarpanla biraz daha büyük (renk yeteneğin rengi, Görev 10). */
+  skillScale: 1.12,
   /** Başlangıç "pop" büyümesi: popTime boyunca (1+pop)'tan 1'e. */
   popTime: 0.14,
   pop: 0.7,
@@ -56,4 +60,25 @@ export const DAMAGE_NUMBERS = {
     stroke: 0.085,
     outline: 0.16,
   },
+} as const;
+
+/** Yetenek efektleri (Görev 10): tek parçacık havuzu (Points, tek draw call). Süreler sn, mesafeler m. */
+export const SKILL_VFX = {
+  /** Havuz kapasitesi (doluysa en eski parçacık geri dönüştürülür). */
+  capacity: 512,
+  /** Ekrandaki nokta boyutu ölçeği (parçacık boyutu m × bu × ekran yüksekliği / derinlik). */
+  pointScale: 1,
+  /** Genel parlaklık çarpanı (toplamsal karışım, ton eşleme yok). */
+  intensity: 1.6,
+  /** Yarma yayı: kahramanın önünde yatay yay. */
+  cleave: { count: 96, radius: 1.7, arcDeg: 150, height: 1.05, sweep: 0.12, life: 0.5, size: 0.46, speed: 2.4, glow: 1.5 },
+  /** Gölge izi: kahramandan hedefe çizgi + hedefte kıvılcım. */
+  shadowTrail: { count: 48, life: 0.55, size: 0.34, height: 1.1, rise: 0.6 },
+  shadowBurst: { count: 14, life: 0.35, size: 0.22, speed: 3.2 },
+  /** Kan: hedefte sıçrama + kahramana akan damlalar; kahramanın elinde toplanma. */
+  bloodBurst: { count: 18, life: 0.5, size: 0.22, speed: 3, gravity: 7 },
+  bloodFlow: { count: 26, life: 0.7, size: 0.2, spread: 0.6 },
+  bloodGather: { count: 18, life: 0.45, size: 0.18, radius: 0.9 },
+  /** Yetenek vuruşunda hedefte genel kıvılcım (yarma). */
+  hitBurst: { count: 12, life: 0.3, size: 0.2, speed: 3.6 },
 } as const;

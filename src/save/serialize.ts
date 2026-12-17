@@ -24,6 +24,7 @@ export function snapshot(c: Combat, now: number): SaveData {
     farming: c.farming,
     heroLevel: c.hero.level,
     heroXp: c.heroXp,
+    skills: c.skills.toJSON(),
     combatRng: c.rngState,
     loot: c.loot.getState(),
     inventory: {
@@ -56,4 +57,6 @@ export function applySave(c: Combat, save: SaveData): void {
   c.inventory.load({ items: inv.items.map(cloneItem), equipped, gold: inv.gold, stones: inv.stones, autoEquip: inv.autoEquip });
   c.setHeroLevel(save.heroLevel);
   c.heroXp = save.heroXp;
+  c.skills.load(save.skills, save.heroLevel);
+  c.skillsChanged();
 }

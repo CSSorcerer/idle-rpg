@@ -6,8 +6,10 @@ import { ITEM_BASES, ITEM_STATS, RARITIES, SLOTS, type SlotId } from '../data/it
 import { hashSeed } from '../core/rng';
 import type { Item } from '../sim/items';
 import { UPGRADE_RULES } from '../data/progression';
+import { isSkillId, skillMaxRank, type SkillId } from '../data/skills';
+import { skillPointsAt, spentPoints, type SkillRanks } from '../sim/skills';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface SaveV1 {
   version: 1;
@@ -36,7 +38,13 @@ export interface SaveV2 extends Omit<SaveV1, 'version'> {
   heroXp: number;
 }
 
-export type SaveData = SaveV2;
+/** v3 (Görev 10): öğrenilmiş yetenek rank'ları (kimlik → rank). */
+export interface SaveV3 extends Omit<SaveV2, 'version'> {
+  version: 3;
+  skills: SkillRanks;
+}
+
+export type SaveData = SaveV3;
 
 type Json = Record<string, unknown>;
 
@@ -74,6 +82,8 @@ export const MIGRATIONS: ((d: Json) => Json)[] = [
       inventory: { ...inv, items: Array.isArray(inv.items) ? inv.items.map(withPlus) : inv.items, equipped },
     };
   },
+  // v2 → v3: yetenek ağacı boş (puanlar seviyeden hesaplanır, hepsi harcanmamış).
+  (d) => ({ ...d, version: 3, skills: {} }),
 ];
 
 export class SaveError extends Error {}
@@ -98,7 +108,7 @@ export function parseSave(raw: unknown): SaveData {
     cur = MIGRATIONS[v]!(cur);
     v++;
   }
-  return validateV2(cur);
+  return validateV3(cur);
 }
 
 function isObj(x: unknown): x is Json {
@@ -146,8 +156,27 @@ function plusField(x: Json): number {
   return p;
 }
 
-function validateV2(d: Json): SaveV2 {
-  if (d.version !== 2) throw new SaveError('sürüm 2 değil');
+function validateV3(d: Json): SaveV3 {
+  if (d.version !== 3) throw new SaveError('sürüm 3 değil');
+  const base = validateCore(d);
+  return { ...base, version: 3, skills: validSkills(d.skills, base.heroLevel) };
+}
+
+/** Yetenek rank'ları: bilinmeyen kimlik / geçersiz rank / bütçe aşımı → SaveError. */
+function validSkills(x: unknown, level: number): SkillRanks {
+  if (!isObj(x)) throw new SaveError('yetenekler');
+  const out: SkillRanks = {};
+  for (const k of Object.keys(x)) {
+    if (!isSkillId(k)) throw new SaveError(`yetenek: ${k}`);
+    const r = num(x, k, 0, true);
+    if (r > skillMaxRank(k as SkillId)) throw new SaveError(`yetenek rank: ${k}`);
+    if (r > 0) out[k as SkillId] = r;
+  }
+  if (spentPoints(out) > skillPointsAt(level)) throw new SaveError('yetenek puanı aşıldı');
+  return out;
+}
+
+function validateCore(d: Json): Omit<SaveV2, 'version'> {
   const loot = d.loot, inv = d.inventory;
   if (!isObj(loot) || !isObj(inv)) throw new SaveError('loot/inventory');
   if (!Array.isArray(inv.items) || !isObj(inv.equipped)) throw new SaveError('envanter');
@@ -169,7 +198,6 @@ function validateV2(d: Json): SaveV2 {
   }
   const maxUid = uids.size ? Math.max(...uids) : 0;
   return {
-    version: 2,
     savedAt: num(d, 'savedAt', 0),
     seed: num(d, 'seed', 0, true) >>> 0,
     stage: num(d, 'stage', 1, true),

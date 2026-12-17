@@ -1,5 +1,6 @@
 /** Yuva ikonları (inline SVG, 24×24 görünüm kutusu). Prosedürel — dış dosya yok (TD-16). */
 import type { SlotId } from '../data/items';
+import type { ActiveSkillId } from '../data/skills';
 
 const PATHS: Record<SlotId, string> = {
   weapon: 'M19 3l-1.5 4.5L9 16l-1-1 8.5-8.5L21 5zM6.5 14.5l3 3-1.5 1.5-1-1-2.5 2.5-1-1L6 17l-1-1z',
@@ -31,6 +32,21 @@ export function NavIcon({ id }: { id: NavIconId }) {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
       <path d={NAV[id]} fill="currentColor" fill-rule="evenodd" />
+    </svg>
+  );
+}
+
+/** Aktif yetenek ikonları (Görev 10): yarma yayı, gölge hançeri, kan damlası. */
+const SKILL_PATHS: Record<ActiveSkillId, string> = {
+  cleave: 'M20 4l-2 5-8.5 8.5-1.5-1.5L16.5 7.5zM6 15l3 3-1.4 1.4-1-1L4.2 20.8l-1-1L5.6 17.4l-1-1zM3 9a10 10 0 0114-5l-1 1.6A8 8 0 004.6 10z',
+  shadowStrike: 'M17 3l4 4-9 9-3-1-1-3zM8.6 15.4l1 1-4.9 4.9-1.4-1.4zM2 6h6v1.6H2zm1 3.5h5v1.6H3zM15 18h6v1.6h-6z',
+  bloodDrain: 'M12 2s-6 7-6 11.5A6 6 0 0012 20a6 6 0 006-6.5C18 9 12 2 12 2zm-2.5 11a2 2 0 002 2v1.6a3.6 3.6 0 01-3.6-3.6z',
+};
+
+export function SkillIcon({ id, size = 26 }: { id: ActiveSkillId; size?: number }) {
+  return (
+    <svg class="skill-icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={SKILL_PATHS[id]} fill="currentColor" fill-rule="evenodd" />
     </svg>
   );
 }

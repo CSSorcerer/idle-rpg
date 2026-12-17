@@ -12,6 +12,8 @@ export interface CombatStats {
   atkSpeed: number;
   critRate: number;
   critDmg: number;
+  /** Can çalma oranı (yalnızca kahraman, yetenek pasifi — Görev 10). Yoksa 0. */
+  lifesteal?: number;
 }
 
 export interface UnitDef {

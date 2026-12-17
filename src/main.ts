@@ -11,6 +11,11 @@ import { ARENA_GRAVEYARD, CAMERA_RIG_DEFAULT } from './data/arenas';
 import { StatsPanel } from './debug/StatsPanel';
 import { connectUi, createCommands, createUiState } from './ui/state';
 import { mountUi } from './ui/App';
+import { SaveManager } from './save/SaveManager';
+import { memoryStore, openStore } from './save/storage';
+import { restoreCombat } from './save/serialize';
+import { applyOffline, estimateOffline, offlineElapsedMs } from './sim/offline';
+import { OFFLINE_RULES } from './data/save';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -37,7 +42,17 @@ const numParam = (k: string, d: number): number => {
   const v = Number(params.get(k));
   return params.has(k) && Number.isFinite(v) ? v : d;
 };
-const combat = new Combat({ seed: numParam('seed', 1), startStage: numParam('stage', 1), emit: (type, payload) => bus.emit(type, payload as GameEvents[typeof type]) });
+// Kayıt (Görev 8, TD-05): ?seed/?stage/?anim/?nosave → kayıt kapalı (okuma/yazma yok), ?reset → kaydı sil.
+const saveOff = ['seed', 'stage', 'anim', 'nosave'].some((k) => params.has(k));
+const saves = new SaveManager(saveOff ? memoryStore() : await openStore());
+saves.enabled = !saveOff;
+if (params.has('reset')) await saves.clear();
+const loaded = saveOff ? { save: null, error: null } : await saves.load();
+if (loaded.error) console.warn('Kayıt okunamadı, yeni oyun:', loaded.error);
+const emit = (type: keyof GameEvents, payload: unknown): void => bus.emit(type, payload as GameEvents[typeof type]);
+const combat = loaded.save
+  ? restoreCombat(loaded.save, { emit })
+  : new Combat({ seed: numParam('seed', 1), startStage: numParam('stage', 1), emit });
 const animParam = params.get('anim');
 const view = new CombatView(ARENA_GRAVEYARD, bus, {
   freeze: animParam ? { clip: animParam, at: numParam('at', 0) } : null,
@@ -58,6 +73,23 @@ const commands = createCommands(combat, setQuality, () => {
 });
 mountUi(ui, uiState, combat, commands);
 
+// Çevrimdışı ödül (TD-06): yüklemede (son kayıttan beri) ve sekme arka planda kalınca (loop:overflow).
+let pendingOfflineMs = 0;
+const grantOffline = (ms: number): void => {
+  pendingOfflineMs = Math.min(OFFLINE_RULES.capMs, pendingOfflineMs + ms);
+  if (pendingOfflineMs < OFFLINE_RULES.minMs) return;
+  const est = estimateOffline(
+    { hero: combat.hero.stats, heroLevel: combat.hero.level, stage: combat.stage, seed: combat.seed },
+    pendingOfflineMs,
+  );
+  pendingOfflineMs = 0;
+  if (est.kills === 0) return;
+  uiState.offline.value = applyOffline(est, combat.inventory, combat.loot);
+  void saves.saveNow(combat).catch(() => {});
+};
+if (loaded.save) grantOffline(offlineElapsedMs(loaded.save.savedAt, Date.now()));
+saves.start(combat);
+
 let loop: GameLoop | null = null;
 const debug = import.meta.env.DEV || params.has('debug');
 const stats = new StatsPanel(ui, renderer.three, setQuality, () =>
@@ -70,7 +102,10 @@ loop = new GameLoop({
     combat.step();
     bus.emit('sim:tick', { tick: loop?.tickCount ?? 0 });
   },
-  onOverflow: (droppedMs) => bus.emit('loop:overflow', { droppedMs }),
+  onOverflow: (droppedMs) => {
+    bus.emit('loop:overflow', { droppedMs });
+    grantOffline(droppedMs);
+  },
   onRender: (_alpha, frameMs) => {
     const dt = Math.min(frameMs, 100) * 0.001;
     view.update(dt);
@@ -85,5 +120,9 @@ loop.start();
 
 if (!debug) stats.el.style.display = 'none';
 if (debug) {
-  (window as unknown as { __game: unknown }).__game = { renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands };
+  (window as unknown as { __game: unknown }).__game = {
+    renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves,
+    /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
+    grantOffline: (sec: number) => grantOffline(sec * 1000),
+  };
 }

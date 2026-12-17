@@ -91,6 +91,11 @@ export function killGold(stage: number, boss: boolean): number {
   return roundAmount(compound(LOOT_RULES.goldBase, LOOT_RULES.goldGrowth, Math.max(0, stage - 1)) * (boss ? LOOT_RULES.goldBossMult : 1));
 }
 
+export interface LootState {
+  nextItemUid: number;
+  rng: number;
+}
+
 /** Ganimet üreteci: seed'li RNG + eşya uid sayacı (kayıt dosyasına yazılacak durum). */
 export class Loot {
   readonly seed: number;
@@ -100,6 +105,16 @@ export class Loot {
   constructor(seed: number) {
     this.seed = seed >>> 0;
     this.rng = mulberry32(hashSeed(`loot|${this.seed}`));
+  }
+
+  /** Kayıt (Görev 8): uid sayacı + RNG durumu. */
+  getState(): LootState {
+    return { nextItemUid: this.nextItemUid, rng: this.rng.getState() };
+  }
+
+  setState(st: LootState): void {
+    this.nextItemUid = st.nextItemUid;
+    this.rng.setState(st.rng);
   }
 
   /** Düşman ölümü: normal düşmanda şansa bağlı 0–1 eşya, boss'ta garanti `bossDrops` eşya. */

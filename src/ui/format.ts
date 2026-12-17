@@ -1,6 +1,6 @@
 /** UI biçimlendirme yardımcıları (Görev 7). Saf TS, DOM yok. */
 import { RARITIES, RARITY_DEFS, type ItemStatId } from '../data/items';
-import { ITEM_NAMES, RARITY_NAMES, SLOT_NAMES, STAT_LABELS } from '../data/ui';
+import { ITEM_NAMES, OFFLINE_TEXT, RARITY_NAMES, SLOT_NAMES, STAT_LABELS } from '../data/ui';
 import type { Item, ItemStat } from '../sim/items';
 
 const SUFFIX = ['', 'K', 'M', 'B', 'T'];
@@ -67,4 +67,14 @@ export function sortBag(items: readonly Item[]): Item[] {
 export function formatTimer(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Süre: "3 sa 12 dk" / "12 dk" / "45 sn" (aşağı yuvarlar). */
+export function formatDuration(ms: number): string {
+  const u = OFFLINE_TEXT.units;
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (h > 0) return m > 0 ? `${h} ${u.h} ${m} ${u.m}` : `${h} ${u.h}`;
+  if (m > 0) return `${m} ${u.m}`;
+  return `${sec} ${u.s}`;
 }

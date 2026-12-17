@@ -1,0 +1,159 @@
+/**
+ * Kayıt şeması + migration zinciri (Görev 8, TD-05). Saf TS (DOM/Three yok).
+ * `MIGRATIONS[v]` v → v+1 dönüştürür; yükleme sürümü `SAVE_VERSION`'a kadar sırayla yükseltir.
+ */
+import { ITEM_BASES, ITEM_STATS, RARITIES, SLOTS, type SlotId } from '../data/items';
+import { hashSeed } from '../core/rng';
+import type { Item } from '../sim/items';
+
+export const SAVE_VERSION = 1;
+
+export interface SaveV1 {
+  version: 1;
+  /** Son kayıt zamanı (Date.now(), ms). */
+  savedAt: number;
+  seed: number;
+  stage: number;
+  farming: boolean;
+  heroLevel: number;
+  /** Savaş RNG durumu (dalga başından devam). */
+  combatRng: number;
+  loot: { nextItemUid: number; rng: number };
+  inventory: {
+    gold: number;
+    stones: number;
+    autoEquip: boolean;
+    items: Item[];
+    equipped: Record<SlotId, Item | null>;
+  };
+}
+
+export type SaveData = SaveV1;
+
+type Json = Record<string, unknown>;
+
+/** Sıralı migration'lar: indeks = kaynak sürüm. */
+export const MIGRATIONS: ((d: Json) => Json)[] = [
+  // v0 (sürüm alanı olmayan ilk biçim: { seed, stage, gold, savedAt? }) → v1
+  (d) => {
+    const equipped: Json = {};
+    for (const s of SLOTS) equipped[s] = null;
+    const seed = typeof d.seed === 'number' ? d.seed >>> 0 : 1;
+    return {
+      version: 1,
+      savedAt: typeof d.savedAt === 'number' ? d.savedAt : 0,
+      seed,
+      stage: d.stage ?? 1,
+      farming: false,
+      heroLevel: d.heroLevel ?? 1,
+      // RNG'ler seed'in başlangıç durumundan (Combat/Loot kurucularıyla aynı).
+      combatRng: hashSeed(`combat|${seed}`),
+      loot: { nextItemUid: 1, rng: hashSeed(`loot|${seed}`) },
+      inventory: { gold: d.gold ?? 0, stones: 0, autoEquip: true, items: [], equipped },
+    };
+  },
+];
+
+export class SaveError extends Error {}
+
+/** Ham JSON (dize veya nesne) → doğrulanmış güncel kayıt. Bozuksa `SaveError`. */
+export function parseSave(raw: unknown): SaveData {
+  let d: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      d = JSON.parse(raw);
+    } catch {
+      throw new SaveError('JSON çözülemedi');
+    }
+  }
+  if (!isObj(d)) throw new SaveError('kayıt nesne değil');
+  const v0: unknown = d.version === undefined ? 0 : d.version;
+  if (typeof v0 !== 'number' || !Number.isInteger(v0) || v0 < 0) throw new SaveError(`geçersiz sürüm: ${String(v0)}`);
+  if (v0 > SAVE_VERSION) throw new SaveError(`gelecek sürüm: ${v0}`);
+  let v = v0;
+  let cur: Json = d;
+  while (v < SAVE_VERSION) {
+    cur = MIGRATIONS[v]!(cur);
+    v++;
+  }
+  return validateV1(cur);
+}
+
+function isObj(x: unknown): x is Json {
+  return typeof x === 'object' && x !== null && !Array.isArray(x);
+}
+
+function num(o: Json, k: string, min = -Infinity, int = false): number {
+  const x = o[k];
+  if (typeof x !== 'number' || !Number.isFinite(x) || x < min || (int && !Number.isInteger(x))) throw new SaveError(`alan: ${k}`);
+  return x;
+}
+
+function bool(o: Json, k: string): boolean {
+  if (typeof o[k] !== 'boolean') throw new SaveError(`alan: ${k}`);
+  return o[k] as boolean;
+}
+
+function validItem(x: unknown): Item {
+  if (!isObj(x)) throw new SaveError('eşya');
+  const base = x.base as string;
+  if (!(base in ITEM_BASES)) throw new SaveError(`eşya tabanı: ${base}`);
+  if (!RARITIES.includes(x.rarity as never)) throw new SaveError('eşya nadirliği');
+  const def = ITEM_BASES[base as keyof typeof ITEM_BASES];
+  if (x.slot !== def.slot) throw new SaveError('eşya yuvası');
+  const stat = (s: unknown) => {
+    if (!isObj(s) || !ITEM_STATS.includes(s.stat as never)) throw new SaveError('eşya statı');
+    return { stat: s.stat as Item['main']['stat'], value: num(s, 'value') };
+  };
+  if (!Array.isArray(x.subs)) throw new SaveError('alt statlar');
+  return {
+    uid: num(x, 'uid', 1, true),
+    base: base as Item['base'],
+    slot: def.slot,
+    rarity: x.rarity as Item['rarity'],
+    level: num(x, 'level', 1, true),
+    main: stat(x.main),
+    subs: x.subs.map(stat),
+  };
+}
+
+function validateV1(d: Json): SaveV1 {
+  if (d.version !== 1) throw new SaveError('sürüm 1 değil');
+  const loot = d.loot, inv = d.inventory;
+  if (!isObj(loot) || !isObj(inv)) throw new SaveError('loot/inventory');
+  if (!Array.isArray(inv.items) || !isObj(inv.equipped)) throw new SaveError('envanter');
+  const eqIn = inv.equipped;
+  const equipped = {} as Record<SlotId, Item | null>;
+  for (const s of SLOTS) {
+    const it = eqIn[s] == null ? null : validItem(eqIn[s]);
+    if (it && it.slot !== s) throw new SaveError('yuva uyuşmuyor');
+    equipped[s] = it;
+  }
+  const items = inv.items.map(validItem);
+  const nextItemUid = num(loot, 'nextItemUid', 1, true);
+  // Benzersiz uid + sayaç hepsinden büyük olmalı (aksi hâlde yeni eşyalar çakışır).
+  const uids = new Set<number>();
+  for (const it of [...items, ...SLOTS.map((s) => equipped[s])]) {
+    if (!it) continue;
+    if (uids.has(it.uid)) throw new SaveError('yinelenen eşya uid');
+    uids.add(it.uid);
+  }
+  const maxUid = uids.size ? Math.max(...uids) : 0;
+  return {
+    version: 1,
+    savedAt: num(d, 'savedAt', 0),
+    seed: num(d, 'seed', 0, true) >>> 0,
+    stage: num(d, 'stage', 1, true),
+    farming: bool(d, 'farming'),
+    heroLevel: num(d, 'heroLevel', 1, true),
+    combatRng: num(d, 'combatRng', 0, true) >>> 0,
+    loot: { nextItemUid: Math.max(nextItemUid, maxUid + 1), rng: num(loot, 'rng', 0, true) >>> 0 },
+    inventory: {
+      gold: num(inv, 'gold', 0),
+      stones: num(inv, 'stones', 0),
+      autoEquip: bool(inv, 'autoEquip'),
+      items,
+      equipped,
+    },
+  };
+}

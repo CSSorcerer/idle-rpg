@@ -20,7 +20,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 | 5 | Savaş sunumu: düşman spawn/havuz, hedefleme, animasyon senkronu, hasar sayıları, ölüm | 🟡 kod ✅, onay bekliyor |
 | 6 | Ganimet + envanter + 5 ekipman yuvası + 6 nadirlik + CP hesabı (sim + test) | ✅ (sim + test; UI Görev 7) |
 | 7 | UI kabuğu: HUD (HP, altın, aşama, CP), alt menü, envanter/ekipman ekranı | 🟡 kod ✅, onay bekliyor |
-| 8 | Kayıt (IndexedDB, migration) + çevrimdışı ödül + dönüş ekranı | ⬜ |
+| 8 | Kayıt (IndexedDB, migration) + çevrimdışı ödül + dönüş ekranı | 🟡 kod ✅ (kayıt + çevrimdışı sim/test ✅), dönüş ekranı onay bekliyor |
 | 9 | Seviye/XP + ekipman geliştirme + altın harcama | ⬜ |
 | 10 | Yetenekler: 3 aktif otomatik yetenek + VFX + basit yetenek ağacı | ⬜ |
 | 11 | Bölge sistemi: Kül Köyü + Karanlık Orman, aşama boss'u, bölge geçişi | ⬜ |

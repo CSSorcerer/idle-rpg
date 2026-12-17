@@ -15,6 +15,13 @@ export interface GameLoopOptions {
   onOverflow?: (droppedMs: number) => void;
   /** Zaman kaynağı (ms). Test için enjekte edilebilir. */
   now?: () => number;
+  /** Kare sınırı toleransı (ms; rAF titreşimi). Varsayılan 4. */
+  frameCapSlackMs?: number;
+}
+
+/** Kare sınırı: son işlenen kareden beri `sinceMs` geçtiyse bu rAF karesi işlenir mi? (0 = sınırsız) */
+export function frameDue(sinceMs: number, minFrameMs: number, slackMs: number): boolean {
+  return minFrameMs <= 0 || sinceMs >= minFrameMs - slackMs;
 }
 
 export class GameLoop {
@@ -25,6 +32,9 @@ export class GameLoop {
   private rafId = 0;
   private running = false;
   private ticks = 0;
+  private suspendedAt = 0;
+  /** En kısa kare süresi (ms); 0 = sınırsız. 30 FPS kilidi için 1000/30 (Görev 19). */
+  minFrameMs = 0;
   private readonly opts: GameLoopOptions;
   private readonly now: () => number;
 
@@ -84,18 +94,32 @@ export class GameLoop {
     cancelAnimationFrame(this.rafId);
   }
 
+  /** Arka planda mı (askıda)? */
+  get isSuspended(): boolean {
+    return this.suspendedAt > 0;
+  }
+
+  /** Arka plana geçiş: render + sim durur. İdempotent (görünürlük ve yerel `pause` ikisi de çağırabilir). */
+  suspend(): void {
+    if (this.suspendedAt > 0) return;
+    this.suspendedAt = Math.max(1, this.now());
+    this.stop();
+  }
+
+  /** Ön plana dönüş: geçen süre (sınırlı) işlenir, fazlası `onOverflow`. İdempotent. */
+  resume(): void {
+    if (this.suspendedAt === 0) return;
+    const away = this.now() - this.suspendedAt;
+    this.suspendedAt = 0;
+    this.advance(away);
+    this.start();
+  }
+
   /** Sekme görünürlüğüne bağlar: gizliyken render durur, dönüşte geçen süre (sınırlı) işlenir. */
   bindVisibility(doc: Document = document): () => void {
-    let hiddenAt = 0;
     const onChange = (): void => {
-      if (doc.hidden) {
-        hiddenAt = this.now();
-        this.stop();
-      } else {
-        if (hiddenAt > 0) this.advance(this.now() - hiddenAt);
-        hiddenAt = 0;
-        this.start();
-      }
+      if (doc.hidden) this.suspend();
+      else this.resume();
     };
     doc.addEventListener('visibilitychange', onChange);
     return () => doc.removeEventListener('visibilitychange', onChange);
@@ -104,6 +128,10 @@ export class GameLoop {
   private readonly frame = (): void => {
     if (!this.running) return;
     const t = this.now();
+    if (!frameDue(t - this.lastTime, this.minFrameMs, this.opts.frameCapSlackMs ?? 4)) {
+      this.rafId = requestAnimationFrame(this.frame);
+      return;
+    }
     const frameMs = t - this.lastTime;
     this.lastTime = t;
     this.advance(frameMs);

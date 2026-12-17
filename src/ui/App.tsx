@@ -8,7 +8,8 @@ import { AUDIO_TEXT, BOSS_TEXT, ECONOMY_TEXT, OFFLINE_TEXT, PROGRESS_TEXT, RARIT
 import { zoneForStage } from '../sim/zones';
 import { ZONE_TRANSITION } from '../data/zones';
 import { ACTIVE_SKILLS, PASSIVE_SKILLS, SKILL_BRANCHES, SKILL_TREE, type ActiveSkillId, type PassiveSkillId, type SkillBranch } from '../data/skills';
-import { QUALITY_LEVELS } from '../render/QualitySettings';
+import { QUALITY_LEVELS, type QualityLevel } from '../render/QualitySettings';
+import { FPS_CAPS, PLATFORM_TEXT } from '../data/platform';
 import type { Item } from '../sim/items';
 import { salvageValue, sellValue } from '../sim/inventory';
 import { itemMainValue, itemUpgradeCost, mainValueAt, plusOf } from '../sim/progression';
@@ -27,6 +28,12 @@ interface Ctx {
   econ: EconomySource;
   scmd: ShopCommands;
   shop: ShopSource;
+  plat: PlatformUi;
+}
+
+/** Platform bağlantısı (Görev 19): yerelde çıkış; tarayıcıda çıkış onayı hiç açılmaz. */
+export interface PlatformUi {
+  exit(): void;
 }
 
 /** Boss HP barı + faz eşiği çizgileri + "Faz n/m" (Görev 13). */
@@ -319,16 +326,7 @@ function SettingsScreen({ s, cmd }: Ctx) {
           {ZONE_TEXT.current(s.zone.value, s.stage.value)}
         </span>
       </div>
-      <div class="setting">
-        <span>Grafik kalitesi</span>
-        <div class="seg">
-          {QUALITY_LEVELS.map((q) => (
-            <button key={q} class={`btn${s.quality.value === q ? ' primary' : ''}`} onClick={() => cmd.setQuality(q)}>
-              {q === 'low' ? 'Düşük' : q === 'medium' ? 'Orta' : 'Yüksek'}
-            </button>
-          ))}
-        </div>
-      </div>
+      <GraphicsSettingsView s={s} cmd={cmd} />
       <AudioSettingsView s={s} cmd={cmd} />
       <div class="setting">
         <span>Otomatik kuşan (CP artarsa)</span>
@@ -340,6 +338,73 @@ function SettingsScreen({ s, cmd }: Ctx) {
         >
           {s.autoEquip.value ? 'Açık' : 'Kapalı'}
         </button>
+      </div>
+    </div>
+  );
+}
+
+const QUALITY_NAMES: Record<QualityLevel, string> = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
+
+/** Grafik ayarları (Görev 19): kalite (Otomatik + elle) ve kare hızı sınırı. */
+function GraphicsSettingsView({ s, cmd }: Pick<Ctx, 's' | 'cmd'>) {
+  const g = s.graphics.value;
+  const T = PLATFORM_TEXT;
+  const note = g.choice !== 'auto' ? null : g.measuring ? T.measuring : g.autoLevel ? T.qualityAutoNote(QUALITY_NAMES[g.autoLevel]) : null;
+  return (
+    <>
+      <div class="setting setting-col">
+        <span>
+          Grafik kalitesi{' '}
+          {note ? (
+            <span id="quality-auto-note" class="muted">
+              · {note}
+            </span>
+          ) : null}
+        </span>
+        <div class="seg">
+          {(['auto', ...QUALITY_LEVELS] as const).map((q) => (
+            <button key={q} data-choice={q} class={`btn${g.choice === q ? ' primary' : ''}`} onClick={() => cmd.setGraphics({ choice: q })}>
+              {q === 'auto' ? T.qualityAuto : QUALITY_NAMES[q]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="setting">
+        <span>{T.fpsCap}</span>
+        <div class="seg">
+          {FPS_CAPS.map((n) => (
+            <button key={n} data-fps={n} class={`btn${g.fpsCap === n ? ' primary' : ''}`} onClick={() => cmd.setGraphics({ fpsCap: n })}>
+              {T.fpsCapOpt(n)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Çıkış onayı (Görev 19): Android geri tuşu en üst katmanda. */
+function ExitConfirm({ s, plat }: Ctx) {
+  if (!s.exitConfirm.value) return null;
+  const T = PLATFORM_TEXT;
+  const close = (): void => {
+    s.exitConfirm.value = false;
+  };
+  return (
+    <div class="modal-backdrop">
+      <div id="exit-confirm" class="modal" role="dialog" aria-modal="true" aria-labelledby="exit-title">
+        <div id="exit-title" class="modal-title">
+          {T.exitTitle}
+        </div>
+        <div class="modal-sub muted">{T.exitSub}</div>
+        <div class="modal-actions">
+          <button id="exit-stay" class="btn wide" onClick={close}>
+            {T.stay}
+          </button>
+          <button id="exit-ok" class="btn primary wide" onClick={() => plat.exit()}>
+            {T.exit}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -901,16 +966,26 @@ function App(ctx: Ctx) {
       <Nav {...ctx} />
       <OfflineModal {...ctx} />
       <ShopConfirm {...ctx} />
+      <ExitConfirm {...ctx} />
     </div>
   );
 }
 
 /** UI'yi `root` içine bağla. Döner: kaldırma fonksiyonu. */
-export function mountUi(root: HTMLElement, s: UiState, src: UiSource, cmd: UiCommands, econ: EconomySource, scmd: ShopCommands, shop: ShopSource): () => void {
+export function mountUi(
+  root: HTMLElement,
+  s: UiState,
+  src: UiSource,
+  cmd: UiCommands,
+  econ: EconomySource,
+  scmd: ShopCommands,
+  shop: ShopSource,
+  plat: PlatformUi = { exit: () => {} },
+): () => void {
   const host = document.createElement('div');
   host.id = 'ui-app';
   root.appendChild(host);
-  render(<App s={s} src={src} cmd={cmd} econ={econ} scmd={scmd} shop={shop} />, host);
+  render(<App s={s} src={src} cmd={cmd} econ={econ} scmd={scmd} shop={shop} plat={plat} />, host);
   return () => {
     render(null, host);
     host.remove();

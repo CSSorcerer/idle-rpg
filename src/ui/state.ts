@@ -8,6 +8,7 @@ import { ECONOMY_TEXT, SHOP_TEXT, UI_RULES, ZONE_TEXT } from '../data/ui';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import type { QualityLevel } from '../render/QualitySettings';
+import type { FpsCap } from '../data/platform';
 import type { Inventory, UpgradeResult } from '../sim/inventory';
 import type { Item } from '../sim/items';
 import type { OfflineReward } from '../sim/offline';
@@ -54,6 +55,8 @@ export interface UiCommands {
   setAutoEquip(on: boolean): void;
   challengeBoss(): void;
   setQuality(level: QualityLevel): void;
+  /** Grafik ayarı (Görev 19): kalite seçimi ('auto' dahil) ve kare sınırı. */
+  setGraphics(patch: { choice?: QualityLevel | 'auto'; fpsCap?: FpsCap }): void;
   /** Yetenek ağacı (Görev 10). */
   learnSkill(id: SkillId): LearnResult;
   resetSkills(): boolean;
@@ -91,6 +94,7 @@ export function createCommands(
   after?: () => void,
   setAudio: (patch: Partial<AudioSettings>) => void = () => {},
   econ: EconomyCommands | null = null,
+  setGraphics: UiCommands['setGraphics'] = () => {},
 ): UiCommands {
   const done = <T>(v: T): T => {
     after?.();
@@ -108,6 +112,7 @@ export function createCommands(
     },
     challengeBoss: () => done(target.challengeBoss()),
     setQuality: (q) => done(setQuality(q)),
+    setGraphics: (patch) => setGraphics(patch),
     learnSkill: (id) => done(target.learnSkill(id)),
     resetSkills: () => done(target.resetSkills()),
     setAudio: (patch) => setAudio(patch),
@@ -187,6 +192,17 @@ export interface UiState {
   shopPending: Signal<number>;
   shopConfirm: Signal<ShopProductId | null>;
   shopBusy: Signal<string | null>;
+  /** Grafik (Görev 19): kullanıcı seçimi, otomatik ölçüm sonucu, ölçüm sürüyor mu, kare sınırı. */
+  graphics: Signal<GraphicsView>;
+  /** Çıkış onayı (Android geri tuşu, en üst katmanda). */
+  exitConfirm: Signal<boolean>;
+}
+
+export interface GraphicsView {
+  choice: QualityLevel | 'auto';
+  autoLevel: QualityLevel | null;
+  measuring: boolean;
+  fpsCap: FpsCap;
 }
 
 export function createUiState(quality: QualityLevel = 'medium', audio: AudioSettings = AUDIO_DEFAULTS): UiState {
@@ -231,6 +247,8 @@ export function createUiState(quality: QualityLevel = 'medium', audio: AudioSett
     shopPending: signal(0),
     shopConfirm: signal(null),
     shopBusy: signal(null),
+    graphics: signal({ choice: 'auto', autoLevel: null, measuring: false, fpsCap: 60 }),
+    exitConfirm: signal(false),
   };
 }
 

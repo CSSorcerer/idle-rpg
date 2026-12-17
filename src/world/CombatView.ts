@@ -20,6 +20,8 @@ import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
 import { AnimationController } from '../entities/AnimationController';
 import { DamageNumbers } from '../vfx/DamageNumbers';
 import { SkillVfx } from '../vfx/SkillVfx';
+import { RarityVfx } from '../vfx/RarityVfx';
+import type { QualityLevel } from '../render/QualitySettings';
 import { ACTIVE_SKILLS, type ActiveSkillId } from '../data/skills';
 import { ZONES, type ZoneBossDef } from '../data/zones';
 import { zoneById } from '../sim/zones';
@@ -56,6 +58,8 @@ export interface EnemyView {
 export interface CombatViewOptions {
   /** `?anim=<Klip>&at=<sn>`: tüm karakterleri o karede dondurur, olaylar animasyon oynatmaz. */
   freeze?: { clip: string; at: number } | null;
+  /** Başlangıç kalite seviyesi (nadirlik efektlerinin parçacık bütçesi, Görev 14). */
+  quality?: QualityLevel;
 }
 
 const TWO_PI = Math.PI * 2;
@@ -66,6 +70,8 @@ export class CombatView {
   readonly heroAnim: AnimationController;
   readonly numbers = new DamageNumbers();
   readonly vfx = new SkillVfx();
+  /** Nadirlik efektleri (Görev 14): ganimet ışık sütunu, kahraman aurası, Mythic rün shader'ı. */
+  readonly rarity: RarityVfx;
   /** Oluşturulmuş tüm düşman görünümleri (havuz). */
   readonly pool: EnemyView[] = [];
   /** Canlı sim birimi uid → görünüm (ölünce/despawn olunca silinir). */
@@ -91,7 +97,20 @@ export class CombatView {
     this.hero.rotation.y = Math.PI; // -Z'ye (düşman tarafına) bak
     this.heroAnim = new AnimationController(this.hero);
     this.heroNumberHeight = COMBAT_VIEW.numberHeight.humanoid;
-    this.root.add(this.hero, this.numbers.mesh, this.vfx.points);
+    this.rarity = new RarityVfx(bus, this.hero, {
+      quality: opts.quality,
+      sourcePosition: (uid, out) => {
+        // Ölüm olayından sonra da görünüm (ceset) havuzda uid'iyle durur.
+        for (const v of this.pool) {
+          if (v.state !== 'free' && v.uid === uid) {
+            out.copy(v.object.position);
+            return true;
+          }
+        }
+        return false;
+      },
+    });
+    this.root.add(this.hero, this.numbers.mesh, this.vfx.points, this.rarity.root);
     if (opts.freeze) this.freezePose(this.heroAnim);
 
     const on = <K extends keyof GameEvents>(k: K, fn: (p: GameEvents[K]) => void) => this.offs.push(bus.on(k, fn));
@@ -304,6 +323,7 @@ export class CombatView {
     if (!this.frozen) this.heroAnim.update(dt);
     this.numbers.update(dt);
     this.vfx.update(dt);
+    this.rarity.update(dt);
   }
 
   dispose(): void {
@@ -316,6 +336,7 @@ export class CombatView {
     this.heroAnim.dispose();
     this.numbers.dispose();
     this.vfx.dispose();
+    this.rarity.dispose();
     this.root.removeFromParent();
   }
 

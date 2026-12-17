@@ -85,3 +85,75 @@ export const SKILL_VFX = {
   /** Yetenek vuruşunda hedefte genel kıvılcım (yarma). */
   hitBurst: { count: 12, life: 0.3, size: 0.2, speed: 3.6 },
 } as const;
+
+/** Ganimet ışık sütunu ayarı (nadirlik başına). */
+export interface BeamDef {
+  /** Sütun yüksekliği (m) ve yarıçapı (m). Zemin parıltısı yarıçapı = radius × `RARITY_VFX.beam.groundScale`. */
+  height: number;
+  radius: number;
+  /** Ömür (sn). */
+  life: number;
+  /** Parlaklık çarpanı. */
+  intensity: number;
+  /** Sütun boyunca yükselen kıvılcım sayısı (kalite bütçesiyle çarpılır; 0 = yok). */
+  sparks: number;
+}
+
+/** Kahraman aurası ayarı (nadirlik başına). */
+export interface AuraDef {
+  /** Ayak altı halka yarıçapı (m). */
+  radius: number;
+  /** Halka parlaklığı. */
+  intensity: number;
+  /** Saniyedeki yükselen parçacık sayısı (kalite bütçesiyle çarpılır). */
+  rate: number;
+}
+
+/**
+ * Nadirlik efektleri (Görev 14, GAME_DESIGN §3): ganimet ışık sütunu, kahraman aurası, Mythic rün shader'ı.
+ * Renk `RARITY_DEFS[r].color`. null = o nadirlikte efekt yok. Süreler sn, mesafeler m.
+ */
+export const RARITY_VFX = {
+  beam: {
+    /** Aynı anda en çok sütun (dolunca en eskisi geri dönüştürülür). Tek InstancedMesh = tek draw call. */
+    capacity: 8,
+    /** Yükselme süresi (yükseklik 0 → tam) ve ömrün bu oranından sonra sönme. */
+    rise: 0.3,
+    fadeFrom: 0.6,
+    groundScale: 3.2,
+    /** Aşama temizliği ödülü (kaynak düşman yok): kahramanın önünde bu uzaklıkta, sütunlar arası yana kayma. */
+    heroOffset: 1.6,
+    spread: 0.7,
+    byRarity: {
+      common: null,
+      uncommon: null,
+      rare: { height: 2.2, radius: 0.16, life: 2.0, intensity: 0.7, sparks: 0 },
+      epic: { height: 3.6, radius: 0.22, life: 2.6, intensity: 1.1, sparks: 16 },
+      legendary: { height: 6.5, radius: 0.3, life: 3.2, intensity: 1.5, sparks: 30 },
+      mythic: { height: 9, radius: 0.36, life: 3.8, intensity: 1.9, sparks: 44 },
+    } satisfies Record<string, BeamDef | null>,
+    /** Kıvılcımlar: ömür, boyut, yükselme hızı. */
+    spark: { life: 1.3, size: 0.16, speed: 2.6 },
+    /** Mythic düşüşünde kamera vurgusu (sarsıntı). */
+    mythicShake: 0.35,
+  },
+  aura: {
+    byRarity: {
+      common: null,
+      uncommon: null,
+      rare: null,
+      epic: null,
+      legendary: { radius: 0.95, intensity: 1.0, rate: 14 },
+      mythic: { radius: 1.15, intensity: 1.4, rate: 24 },
+    } satisfies Record<string, AuraDef | null>,
+    /** Halka dönüş hızı (rad/sn) ve nabız frekansı (Hz). */
+    spin: 0.55,
+    pulse: 0.8,
+    /** Parçacıklar: ömür, boyut, yükselme hızı. */
+    mote: { life: 1.6, size: 0.12, rise: 0.9 },
+  },
+  /** Kıvılcım/aura parçacık havuzu (tek Points). */
+  particleCapacity: 192,
+  /** Mythic rün shader'ı: kırmızı ↔ altın akış (gövde boyunca yukarı), parıltı. */
+  mythic: { colorA: 0xe0342b, colorB: 0xffc24a, intensity: 3.2, flowScale: 3.5, flowSpeed: 2.2, sparkle: 2.5 },
+} as const;

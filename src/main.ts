@@ -18,6 +18,9 @@ import { memoryStore, openStore } from './save/storage';
 import { restoreCombat } from './save/serialize';
 import { applyOffline, estimateOffline, offlineElapsedMs } from './sim/offline';
 import { OFFLINE_RULES } from './data/save';
+import type { RarityId, SlotId } from './data/items';
+import { rollItem } from './sim/loot';
+import { mulberry32 } from './core/rng';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLDivElement;
@@ -75,7 +78,10 @@ bus.on('zone:enter', (p) => {
 const animParam = params.get('anim');
 const view = new CombatView(startArena, bus, {
   freeze: animParam ? { clip: animParam, at: numParam('at', 0) } : null,
+  quality: initialQuality,
 });
+// Nadirlik efektleri (Görev 14): kayıttan yüklenen ekipmanın aurası / Mythic shader'ı.
+view.rarity.setEquipped(combat.inventory.equippedList());
 arena.scene.add(view.root);
 rig.follow(view.hero);
 
@@ -110,6 +116,7 @@ if (loaded.save) grantOffline(offlineElapsedMs(loaded.save.savedAt, Date.now()))
 saves.start(combat);
 
 let loop: GameLoop | null = null;
+let debugItemUid = 9_000_000;
 const debug = import.meta.env.DEV || params.has('debug');
 const stats = new StatsPanel(ui, renderer.three, setQuality, () =>
   `q   ${renderer.level} pr ${renderer.three.getPixelRatio()}\ntick ${loop?.tickCount ?? 0}\nst  ${combat.stage}-${combat.wave}${combat.isBossStage ? ' B' : ''} e${combat.aliveEnemies}\nlv  ${combat.hero.level} xp ${combat.heroXp}/${combat.heroXpNext}\ncp  ${combat.heroPower} g${combat.inventory.gold} i${combat.inventory.count}`,
@@ -147,5 +154,19 @@ if (debug) {
     renderer, loop, setQuality, arena, rig, combat, view, bus, ui: uiState, commands, saves, transition,
     /** Debug: `sec` saniyelik çevrimdışı ödülü hemen uygula (dönüş ekranı testi). */
     grantOffline: (sec: number) => grantOffline(sec * 1000),
+    /**
+     * Debug (Görev 14): `rarity` nadirlikte `slot` eşyası üret, çantaya koy ve kuşan (aura / Mythic shader)
+     * ve ganimet sütununu göster (`loot:drop` sunum olayı; kaynak = canlı ilk düşman, yoksa kahraman önü).
+     */
+    giveItem: (rarity: RarityId, slot: SlotId = 'weapon') => {
+      const rng = mulberry32(debugItemUid);
+      let item = rollItem(rng, debugItemUid, Math.max(1, combat.stage), rarity);
+      while (item.slot !== slot) item = rollItem(rng, debugItemUid, Math.max(1, combat.stage), rarity);
+      debugItemUid++;
+      if (combat.inventory.add(item)) combat.inventory.equip(item.uid);
+      const src = view.byUid.keys().next();
+      bus.emit('loot:drop', { source: src.done ? 0 : src.value, item, outcome: 'equipped' });
+      return item;
+    },
   };
 }

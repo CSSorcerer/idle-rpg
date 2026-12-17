@@ -1,4 +1,5 @@
 /** Arena (ortam) tanımları. Renkler sRGB hex, mesafeler metre, açılar derece. */
+import type { EnemyId } from './enemies';
 
 export interface GroundTextureDef {
   /** Doku kenarı (px), ≤512 (ART_ASSETS §5). */
@@ -58,6 +59,8 @@ export interface ArenaDef {
   };
   /** Savaş düzeni: kahraman konumu ve düşman konumları (x, z). Kahraman +Z'ye değil, düşmanlara bakar. */
   layout: { hero: readonly [number, number]; enemies: readonly (readonly [number, number])[] };
+  /** GEÇİCİ demo kadrosu: layout.enemies ile aynı sırada düşman id'leri (Görev 4'te dalga verisine taşınacak). */
+  demoRoster: readonly EnemyId[];
 }
 
 export interface CameraRigDef {
@@ -126,11 +129,13 @@ export const ARENA_GRAVEYARD: ArenaDef = {
   layout: {
     hero: [0, 1.4],
     enemies: [
-      [-1.5, -0.9],
-      [0.1, -1.6],
-      [1.6, -0.8],
+      [-1.75, -0.7],
+      [-0.6, -1.75],
+      [0.75, -1.7],
+      [1.85, -0.6],
     ],
   },
+  demoRoster: ['skeleton_warrior', 'dire_wolf', 'grave_soldier', 'skeleton_warrior'],
 };
 
 export const CAMERA_RIG_DEFAULT: CameraRigDef = {

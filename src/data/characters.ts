@@ -78,4 +78,49 @@ export const ENEMY_GRAVE_SOLDIER: HumanoidDef = {
   },
 };
 
-export const HUMANOID_DEFS: readonly HumanoidDef[] = [HERO_KNIGHT, ENEMY_GRAVE_SOLDIER];
+/** İskelet savaşçı: kemik gövde, ince uzuvlar; seed'e göre silah/kask/kalkan/peştamal rengi. */
+export const ENEMY_SKELETON_WARRIOR: HumanoidDef = {
+  id: 'skeleton_warrior',
+  head: 'skull',
+  body: 'bone',
+  detail: 1,
+  variance: 0.07,
+  proportions: {
+    legUpper: 0.43,
+    legLower: 0.41,
+    footHeight: 0.05,
+    hipWidth: 0.085,
+    spineLength: 0.16,
+    chestLength: 0.22,
+    neckLength: 0.09,
+    headRadius: 0.1,
+    shoulderWidth: 0.19,
+    armUpper: 0.3,
+    armLower: 0.28,
+    armSpread: 11,
+    bulk: 0.8,
+  },
+  palette: {
+    skin: 0xcfc5ac,
+    cloth: 0x3a2622,
+    leather: 0x4a3626,
+    metal: 0x6a4a36,
+    trim: 0x5c5248,
+    rune: 0x7dff9a,
+  },
+  armor: {
+    helmet: 'horned',
+    pauldrons: { size: 0.85, spikes: 1 },
+    belt: true,
+    weapon: 'sword',
+  },
+  loadout: {
+    weapons: ['sword', 'sword', 'axe'],
+    helmets: ['horned', 'none', 'none'],
+    shieldChance: 0.5,
+    pauldronChance: 0.5,
+    clothColors: [0x3a2622, 0x23262e, 0x2e2a1c],
+  },
+};
+
+export const HUMANOID_DEFS: readonly HumanoidDef[] = [HERO_KNIGHT, ENEMY_GRAVE_SOLDIER, ENEMY_SKELETON_WARRIOR];

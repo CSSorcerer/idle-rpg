@@ -10,16 +10,17 @@ export type Vec3 = readonly [number, number, number];
  * spine/chest +X = öne eğil, +Y = sola dön, arm_L +Z / arm_R −Z = kolu yana aç.
  * Bir anahtarda adı geçmeyen kemik dinlenme pozundadır (0,0,0).
  */
-export interface PoseKey {
+export interface PoseKey<B extends string = BoneName> {
   /** Saniye. */
   t: number;
-  bones: Partial<Record<BoneName, Vec3>>;
+  bones: Partial<Record<B, Vec3>>;
   /** Rig düğümü (zemindeki orijin): konum ofseti ve dönüşü. Verilmezse 0. */
   rigPos?: Vec3;
   rigRot?: Vec3;
 }
 
-export interface ClipDef {
+/** Kemik adları sol/sağ için `_L`/`_R` sonekiyle aynalanır (tüm iskelet türlerinde). */
+export interface ClipDef<B extends string = BoneName> {
   name: string;
   /** Saniye. */
   duration: number;
@@ -31,5 +32,5 @@ export interface ClipDef {
    * (koşu gibi simetrik döngüler).
    */
   mirrorHalf?: boolean;
-  keys: PoseKey[];
+  keys: PoseKey<B>[];
 }

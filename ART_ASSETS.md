@@ -46,3 +46,7 @@ Parçacıklar (instanced quad + shader), büyü halkaları, kılıç izi (trail)
 | `procgen/anim/clipBuilder` + `humanoidPoses` | Paylaşılan humanoid klipleri: `Idle` 2.4 sn, `Run` 0.72 sn (yarım döngü + aynalama), `Attack1` 0.9 sn, `Hit` 0.5 sn, `Death` 1.7 sn (son karede kalır). Kemik dönüşleri `QuaternionKeyframeTrack`, `rig` düğümü konum/dönüş (oranlardan bağımsız zıplama/yere düşme) | `nihai` (kullanıcı onayı 2026-12-16) |
 
 Durum değerleri: `test` · `geçici-kalite` · `nihai`.
+| `procgen/textures/noise` | Periyodik (dikişsiz) değer gürültüsü, fBm, Voronoi — saf TS, seed'li | `test` |
+| `procgen/textures/groundTexture` | Taş döşeme zemin: Voronoi taşlar + derz + yosun; renk (sRGB) + normal haritası, ≤512², dikişsiz, önbellekli `DataTexture` | `geçici-kalite` (onay bekliyor) |
+| `procgen/env/props` | Gürültüyle ezilmiş kaya + kırık sekizgen sütun; halka üzerinde deterministik dağıtım, tür başına tek `InstancedMesh` | `geçici-kalite` (onay bekliyor) |
+| `procgen/env/envMap` | PMREM ortam haritası: gradyan gökyüzü küresi + 3 parlak panel → `scene.environment` (metal yansıması) | `geçici-kalite` (onay bekliyor) |

@@ -13,7 +13,7 @@ Proje: Dark Fantasy 3D Idle RPG (Three.js + TypeScript + Vite, Android hedefli, 
 - Çıktıyı kısa tut. Büyük dosyaları ekrana basma; `sed -n`/`grep` ile parça oku.
 - Çalışmayan/test edilmemiş özelliği "tamamlandı" yazma. PROJECT_STATE.md'de durumu dürüstçe işaretle.
 - Modeller, animasyonlar, dokular ve efektler Three.js koduyla `src/procgen/` içinde üretilir (TD-16). Dış model dosyası yok.
-- Yeni üreteci ekran görüntüsüyle kontrol et; kullanıcı onaylamadan "nihai" deme.
+- Yeni üreteci ekran görüntüsüyle kontrol et; kullanıcı onaylamadan "nihai" deme. (Onaylar proje sonunda toplu yapılacak — onay bekleyip durma, `geçici-kalite` bırak.)
 
 ## Mimari kuralları (detay: TECHNICAL_DECISIONS.md)
 - `src/sim/` **Three.js import etmez**. Saf TS, deterministik, birim testli. Çevrimdışı hesap da buradaki formülleri kullanır.

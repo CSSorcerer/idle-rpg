@@ -10,7 +10,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 | 1 | Vite+TS+Three iskeleti, GameLoop, renderer, resize, FPS/draw-call paneli, kalite ayarı, test kurulumu, web'de yayın (Pages) | 🟡 kod ✅, Pages ayarı kullanıcıda |
 | 2 | Prosedürel humanoid: kodla iskelet + birleşik SkinnedMesh + temel zırh parçaları, önbellek | ✅ |
 | 2b | Kodda animasyon klipleri (Idle/Run/Attack/Hit/Death) + AnimationController (crossfade) | ✅ |
-| 3 | Ortam temeli: arena zemin, ışık, gölge, sis, kamera rig'i (hafif takip + sarsıntı) | ⬜ |
+| 3 | Ortam temeli: arena zemin, ışık, gölge, sis, kamera rig'i (hafif takip + sarsıntı) | 🟡 kod ✅, görünüm onayı bekliyor |
 
 ## Milestone B — Oynanabilir çekirdek (v0.1 "First Playable")
 | # | Görev | Durum |

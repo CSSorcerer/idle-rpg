@@ -29,7 +29,7 @@ Durum: ⬜ bekliyor · 🟨 devam · ✅ bitti (test edildi)
 ## Milestone C — İçerik ve kalite (v0.2 Alpha)
 | # | Görev | Durum |
 |---|---|---|
-| 12 | Zindan bölgesi + prosedürel ortam parçaları | ⬜ |
+| 12 | Zindan bölgesi + prosedürel ortam parçaları | 🟡 kod ✅ (sim + render test ✅), zindan arenası onay bekliyor |
 | 13 | Boss arenası + prosedürel büyük boss (özel iskelet) + çok fazlı savaş | ⬜ |
 | 14 | Nadirlik VFX (aura, ışık sütunu, Mythic shader) | ⬜ |
 | 15 | Görsel geçiş: post-fx (high), ışık/ortam düzenlemesi, kamera sinematikleri | ⬜ |

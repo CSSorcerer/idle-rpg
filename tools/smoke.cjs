@@ -231,7 +231,17 @@ const outDir = process.argv[3] ?? '.';
     return { arena: g.arena.def.id, events: g.zoneEvents, hud: document.querySelector('#hud-zone').textContent, fov: g.rig.camera.fov };
   });
   trans.card = fadeCard;
-  results.zones = { forest, ashArena, trans };
+  // Zindan (Görev 12): ?stage=21 → zindan arenası + HUD adı.
+  await zonePage.goto(`${base}?debug&stage=21&seed=4`);
+  await zonePage.waitForFunction(() => window.__game && window.__game.combat.wave > 0, null, { timeout: 15000 });
+  await zonePage.waitForTimeout(3000);
+  await zonePage.screenshot({ path: `${outDir}/smoke-zone-dungeon.png` });
+  const dungeon = await zonePage.evaluate(() => {
+    const g = window.__game;
+    return { arena: g.arena.def.id, zone: g.combat.zoneId, hud: document.querySelector('#hud-zone').textContent, props: g.arena.props.map((m) => m.name).join(','), calls: g.renderer.three.info.render.calls };
+  });
+  dungeon.layout = await zonePage.evaluate(() => document.documentElement.scrollWidth);
+  results.zones = { forest, ashArena, trans, dungeon };
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
@@ -298,7 +308,12 @@ const outDir = process.argv[3] ?? '.';
     trans.arena === 'dark_forest' &&
     trans.events.join() === 'dark_forest' &&
     trans.hud === 'Karanlık Orman' &&
-    trans.card === 'Karanlık Orman';
+    trans.card === 'Karanlık Orman' &&
+    dungeon.arena === 'dungeon' &&
+    dungeon.zone === 'forgotten_dungeon' &&
+    dungeon.hud === 'Unutulmuş Zindan' &&
+    ['walls', 'arches', 'chains', 'candles', 'flames'].every((n) => dungeon.props.includes(n)) &&
+    dungeon.layout <= 412;
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAIL');
   process.exit(ok ? 0 : 1);
 })();

@@ -1,5 +1,5 @@
 /**
- * Arena dekoru: kaya, kırık sütun (+ Görev 11: ağaç, kök) geometrileri ve bunları halka üzerinde dağıtan
+ * Arena dekoru: kaya, kırık sütun (+ Görev 11: ağaç, kök; Görev 12: duvar, kemer, zincir, mum/alev) geometrileri ve bunları halka üzerinde dağıtan
  * InstancedMesh'ler. Her tür tek draw call (ART_ASSETS §5).
  */
 import {
@@ -18,6 +18,8 @@ import { mulberry32 } from '../../core/rng';
 import type { ArenaDef } from '../../data/arenas';
 import { PeriodicValueNoise } from '../textures/noise';
 import { rootGeometry, treeGeometry } from './trees';
+import { archGeometry, candleGeometry, chainGeometry, flameGeometry, wallGeometry } from './dungeon';
+import { createGroundTextures } from '../textures/groundTexture';
 
 /** Gürültüyle ezilmiş, alt yüzü düzleştirilmiş kaya (birim boy ~1 m). */
 export function rockGeometry(seed: number): BufferGeometry {
@@ -157,6 +159,128 @@ export function createArenaProps(def: ArenaDef): ArenaProps {
       roots.setMatrixAt(i, _m.compose(_p, _q, _s));
     }
     out.push(finish(roots));
+  }
+  out.push(...createDungeonProps(def));
+  return out;
+}
+
+/** [xMin, xMax] mutlak x (iki yan, sırayla), z aralığı; savaş alanından `margin` dışarıda kalana dek yeniden dener. */
+function sideSpot(rng: ReturnType<typeof mulberry32>, i: number, xMin: number, xMax: number, zMin: number, zMax: number, minR: number): void {
+  const side = i % 2 === 0 ? -1 : 1;
+  for (let k = 0; k < 32; k++) {
+    _p.set(side * rng.range(xMin, xMax), 0, rng.range(zMin, zMax));
+    if (Math.hypot(_p.x, _p.z) > minR) return;
+  }
+  _p.z = Math.min(_p.z, -minR); // yedek: kesin dışarıda
+}
+
+/** Zindan dekoru (Görev 12): duvarlar, kemerler, zincirler, mum gövdeleri + alevleri. */
+function createDungeonProps(def: ArenaDef): InstancedMesh[] {
+  const out: InstancedMesh[] = [];
+  const rng = mulberry32(def.seed * 13 + 5);
+  const minR = def.ground.darkenRadius + 0.3;
+
+  const w = def.props.walls;
+  const doorSegs: number[] = []; // arka duvar parça merkezleri (kör kemerler için)
+  if (w) {
+    // Arka duvar: kapının iki yanında dışa doğru parçalar.
+    const backPer = Math.ceil((w.back.halfWidth - w.back.door / 2) / w.segment);
+    for (let k = 0; k < backPer; k++) {
+      const cx = w.back.door / 2 + (k + 0.5) * w.segment;
+      doorSegs.push(-cx, cx);
+    }
+    const rowCounts = w.rows.map((r) => Math.ceil((r.zMax - r.zMin) / w.segment));
+    const total = doorSegs.length + 2 * rowCounts.reduce((x, y) => x + y, 0);
+    const tex = createGroundTextures(w.texture, def.seed + 41);
+    const mat = new MeshStandardMaterial({ color: w.color, map: tex.map, normalMap: tex.normalMap, roughness: 0.92 });
+    mat.name = 'env_wall';
+    const walls = new InstancedMesh(wallGeometry(w.segment, w.height, w.thickness, w.tileMeters, def.seed + 43), mat, total);
+    walls.name = 'walls';
+    let i = 0;
+    // Arka duvar: iç yüz (yerel +Z) kameraya (+Z) bakar.
+    _q.identity();
+    for (const cx of doorSegs) {
+      _p.set(cx, 0, w.back.z - w.thickness / 2);
+      _s.set(1, rng.range(0.9, 1.08), 1);
+      walls.setMatrixAt(i++, _m.compose(_p, _q, _s));
+    }
+    w.rows.forEach((r, ri) => {
+      for (const side of [-1, 1]) {
+        for (let j = 0; j < rowCounts[ri]!; j++) {
+          // Sol sıra +X'e, sağ sıra −X'e bakar.
+          _p.set(side * (r.x + w.thickness / 2), 0, r.zMin + (j + 0.5) * w.segment);
+          _q.setFromAxisAngle(UP, -side * Math.PI * 0.5);
+          _s.set(1, rng.range(0.85, 1.1), 1);
+          walls.setMatrixAt(i++, _m.compose(_p, _q, _s));
+        }
+      }
+    });
+    walls.receiveShadow = true;
+    out.push(finish(walls));
+  }
+
+  const a = def.props.arches;
+  if (a && w) {
+    const mat = new MeshStandardMaterial({ color: a.color, roughness: 0.9, flatShading: true });
+    mat.name = 'env_arch';
+    const arches = new InstancedMesh(archGeometry(a.width, a.height, def.seed + 47), mat, 1 + doorSegs.length);
+    arches.name = 'arches';
+    const z = w.back.z + 0.21; // ayak kesitinin yarısı kadar duvar önünde
+    _q.identity();
+    // Kapı kemeri: ayaklar açıklığın kenarına oturur.
+    const k = (w.back.door + 0.42) / a.width;
+    _p.set(0, 0, z);
+    _s.set(k, k, 1);
+    arches.setMatrixAt(0, _m.compose(_p, _q, _s));
+    doorSegs.forEach((cx, j) => {
+      _p.set(cx, 0, z);
+      _s.set(1, 1, 1);
+      arches.setMatrixAt(j + 1, _m.compose(_p, _q, _s));
+    });
+    out.push(finish(arches));
+  }
+
+  const c = def.props.chains;
+  if (c) {
+    const mat = new MeshStandardMaterial({ color: c.color, roughness: 0.45, metalness: 0.85, flatShading: true });
+    mat.name = 'env_chain';
+    const chains = new InstancedMesh(chainGeometry(c.links, 0.07, 0.018), mat, c.count);
+    chains.name = 'chains';
+    for (let i = 0; i < c.count; i++) {
+      sideSpot(rng, i, c.xMin, c.xMax, c.zMin, c.zMax, minR);
+      _p.y = c.top - rng.range(0, 0.8);
+      _q.setFromAxisAngle(UP, rng.range(0, Math.PI * 2));
+      const sc = rng.range(c.scaleMin, c.scaleMax);
+      _s.set(sc, sc, sc);
+      chains.setMatrixAt(i, _m.compose(_p, _q, _s));
+    }
+    out.push(finish(chains));
+  }
+
+  const cd = def.props.candles;
+  if (cd) {
+    // Mum gövdesi: hafif emissive (alevin vurduğu balmumu hissi).
+    const bodyMat = new MeshStandardMaterial({ color: cd.color, emissive: cd.flame, emissiveIntensity: 0.12, roughness: 0.7, flatShading: true });
+    bodyMat.name = 'env_candle';
+    // Alev: emissive (nokta ışığı yok); ışık kaynağı olduğundan sisten etkilenmez (doygun turuncu kalır).
+    const flameMat = new MeshStandardMaterial({ color: 0x000000, emissive: cd.flame, emissiveIntensity: cd.flameIntensity, roughness: 1, fog: false });
+    flameMat.name = 'env_flame';
+    const seed = def.seed + 53;
+    const bodies = new InstancedMesh(candleGeometry(seed), bodyMat, cd.count);
+    bodies.name = 'candles';
+    const flames = new InstancedMesh(flameGeometry(seed), flameMat, cd.count);
+    flames.name = 'flames';
+    flames.castShadow = false;
+    for (let i = 0; i < cd.count; i++) {
+      sideSpot(rng, i, cd.xMin, cd.xMax, cd.zMin, cd.zMax, minR);
+      _q.setFromAxisAngle(UP, rng.range(0, Math.PI * 2));
+      const sc = rng.range(1.1, 1.6);
+      _s.set(sc, sc, sc);
+      _m.compose(_p, _q, _s);
+      bodies.setMatrixAt(i, _m);
+      flames.setMatrixAt(i, _m);
+    }
+    out.push(finish(bodies), finish(flames));
   }
   return out;
 }

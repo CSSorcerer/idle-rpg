@@ -41,8 +41,14 @@ describe('bölge verisi', () => {
     expect(zoneForStage(10).id).toBe('ash_village');
     expect(zoneForStage(11).id).toBe('dark_forest');
     expect(zoneForStage(20).id).toBe('dark_forest');
-    expect(zoneForStage(21).id).toBe('dark_forest');
-    expect(zoneForStage(500).id).toBe('dark_forest');
+    expect(zoneForStage(21).id).toBe('forgotten_dungeon');
+    expect(zoneForStage(30).id).toBe('forgotten_dungeon');
+    // 30'dan sonrası = son bölge (zindan) tekrarı (Görev 12'de aralık kaydı).
+    expect(zoneForStage(31).id).toBe('forgotten_dungeon');
+    expect(zoneForStage(500).id).toBe('forgotten_dungeon');
+    expect(stageInZone(21)).toBe(1);
+    expect(stageInZone(30)).toBe(10);
+    expect(zoneById('forgotten_dungeon').name).toBe('Unutulmuş Zindan');
     expect(zoneForStage(0).id).toBe('ash_village');
     expect(stageInZone(1)).toBe(1);
     expect(stageInZone(11)).toBe(1);
@@ -73,6 +79,11 @@ describe('bölgeli dalga bileşimi', () => {
     }
     // Bölgeler farklı boss
     expect(composeWave(1, 10, 1)).not.toEqual(composeWave(1, 20, 1));
+    // Zindan boss'u: Kemik Lordu, 30. aşamada; 40 = son bölge boss'u tekrar.
+    const dungeon = zoneById('forgotten_dungeon');
+    expect(dungeon.boss.name).toBe('Kemik Lordu');
+    expect(dungeon.arena).toBe('dungeon');
+    expect(composeWave(1, 40, 1)).toEqual([dungeon.boss.enemy]);
     expect(isBossStage(30)).toBe(true);
     expect(composeWave(1, 30, 1)).toEqual([ZONES[ZONES.length - 1]!.boss.enemy]);
   });
@@ -87,7 +98,8 @@ describe('bölge geçişi (Combat)', () => {
     c.fastForward(10 * 60 * 10);
     expect(c.stage).toBeGreaterThan(12);
     const zs = log.filter((e) => e.type === 'zone:enter').map((e) => e.p as SimEvents['zone:enter']);
-    expect(zs).toEqual([
+    // (Güçlü kahraman 21'e de geçebilir — o geçiş ayrı testte.)
+    expect(zs.slice(0, 2)).toEqual([
       { zone: 'ash_village', stage: 8, prev: null },
       { zone: 'dark_forest', stage: 11, prev: 'ash_village' },
     ]);
@@ -95,8 +107,8 @@ describe('bölge geçişi (Combat)', () => {
     const i = log.findIndex((e) => e.type === 'zone:enter' && (e.p as SimEvents['zone:enter']).stage === 11);
     expect(log[i + 1]!.type).toBe('stage:start');
     expect((log[i + 1]!.p as SimEvents['stage:start']).stage).toBe(11);
-    expect(c.zoneId).toBe('dark_forest');
-    expect(c.zone.id).toBe('dark_forest');
+    expect(c.zoneId).toBe(c.zone.id);
+    expect(zs.every((z, i) => i === 0 || z.prev === zs[i - 1]!.zone)).toBe(true);
   });
 
   it('aynı bölgede ölüm/boss başarısızlığı olay üretmez', () => {
@@ -122,6 +134,21 @@ describe('bölge geçişi (Combat)', () => {
     expect(cb.counters).toEqual(ca.counters);
     expect(cb.inventory.gold).toBe(ca.inventory.gold);
     expect(JSON.stringify(b.log)).toBe(JSON.stringify(a.log));
+  });
+
+  it('20 → 21: zindana geçiş (zone:enter bir kez) + zindan roster’ı', () => {
+    const { log, emit } = recorder();
+    const c = new Combat({ seed: 6, startStage: 19, emit, heroLevel: 200, loot: false, xp: false });
+    c.fastForward(10 * 60 * 10);
+    expect(c.stage).toBeGreaterThan(21);
+    const zs = log.filter((e) => e.type === 'zone:enter').map((e) => e.p as SimEvents['zone:enter']);
+    expect(zs).toEqual([
+      { zone: 'dark_forest', stage: 19, prev: null },
+      { zone: 'forgotten_dungeon', stage: 21, prev: 'dark_forest' },
+    ]);
+    const d = new Combat({ seed: 3, startStage: 23, heroLevel: 200, loot: false, xp: false });
+    d.runTicks(1);
+    for (let i = 0; i < d.enemyCount; i++) expect(zoneById('forgotten_dungeon').roster).toContain(d.enemies[i]!.enemyId);
   });
 
   it('orman aşamasında düşmanlar orman roster’ından', () => {

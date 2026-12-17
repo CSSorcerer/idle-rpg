@@ -55,3 +55,17 @@ export const UI_RULES = {
   /** HP bu oranın altına inince bar kırmızı yanıp söner. */
   lowHpRatio: 0.3,
 } as const;
+
+/** Dönüş ekranı metinleri (Görev 8). */
+export const OFFLINE_TEXT = {
+  title: 'Geri döndün',
+  away: 'Yokluğun',
+  fought: (stage: number) => `Savaşılan aşama: ${stage}`,
+  gold: 'Altın',
+  items: 'Eşya',
+  best: 'En iyi',
+  equipped: 'kuşanıldı',
+  sold: 'satıldı',
+  collect: 'Topla',
+  units: { h: 'sa', m: 'dk', s: 'sn' },
+} as const;

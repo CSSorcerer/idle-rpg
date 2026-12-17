@@ -156,6 +156,21 @@ export class Inventory {
     return v;
   }
 
+  /**
+   * Kayıttan yükle (Görev 8): çanta + yuvalar + sayaçlar tek seferde değiştirilir.
+   * Yuva başına `onGearChange` çağrılmaz; sonunda tek `onGearChange` (ilk yuva) ile kahraman yenilenir.
+   */
+  load(data: { items: readonly Item[]; equipped: Partial<Record<SlotId, Item | null>>; gold: number; stones: number; autoEquip: boolean }): void {
+    this.items.length = 0;
+    for (const it of data.items.slice(0, this.capacity)) this.items.push(it);
+    for (const s of SLOTS) this.equipped[s] = data.equipped[s] ?? null;
+    this.gold = data.gold;
+    this.stones = data.stones;
+    this.autoEquip = data.autoEquip;
+    this.onGearChange?.(SLOTS[0], this.equipped[SLOTS[0]]);
+    this.changed();
+  }
+
   addGold(n: number): void {
     if (n === 0) return;
     this.gold += n;

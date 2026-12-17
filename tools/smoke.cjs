@@ -88,6 +88,35 @@ const outDir = process.argv[3] ?? '.';
   }
   inv.layout = await inViewport();
   results.ui = { hud, inv };
+
+  // Kayıt (Görev 8): kaydet → yenile → altın/CP korunuyor; dönüş ekranı açılır/kapanır.
+  const before = await page.evaluate(async () => {
+    const g = window.__game;
+    const cp = g.combat.heroPower;
+    const d = await g.saves.saveNow();
+    return { gold: d.inventory.gold, cp, kind: g.saves.store.kind, uid: d.loot.nextItemUid };
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__game && window.__game.loop.tickCount > 0, null, { timeout: 15000 });
+  const after = await page.evaluate(() => {
+    const g = window.__game;
+    return { gold: g.combat.inventory.gold, cp: g.combat.heroPower, uid: g.combat.loot.nextItemUid, modal: !!document.querySelector('#offline-modal') };
+  });
+  await page.evaluate(() => window.__game.grantOffline(3 * 3600 + 12 * 60));
+  await page.waitForSelector('#offline-modal', { timeout: 3000 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${outDir}/smoke-offline.png` });
+  const offline = await page.evaluate(() => ({
+    time: document.querySelector('#offline-time').textContent,
+    gold: document.querySelector('#offline-gold').textContent,
+    items: Number(document.querySelector('#offline-items').textContent),
+    goldNow: window.__game.combat.inventory.gold,
+  }));
+  offline.layout = await inViewport();
+  await page.click('#offline-collect');
+  await page.waitForTimeout(200);
+  offline.closed = !(await page.$('#offline-modal'));
+  results.save = { before, after, offline };
   await browser.close();
 
   console.log(JSON.stringify({ results, errors }, null, 1));
@@ -110,7 +139,19 @@ const outDir = process.argv[3] ?? '.';
     inv.slots === 5 &&
     inv.bag === inv.count &&
     inv.layout.bad.length === 0 &&
-    inv.layout.small === 0;
+    inv.layout.small === 0 &&
+    before.kind === 'indexeddb' &&
+    before.gold > 0 &&
+    after.gold >= before.gold &&
+    after.cp >= before.cp &&
+    after.uid >= before.uid &&
+    !after.modal &&
+    offline.time === '3 sa 12 dk' &&
+    offline.items > 0 &&
+    offline.goldNow > after.gold &&
+    offline.layout.bad.length === 0 &&
+    offline.layout.small === 0 &&
+    offline.closed;
   console.log(ok ? 'SMOKE OK' : 'SMOKE FAIL');
   process.exit(ok ? 0 : 1);
 })();

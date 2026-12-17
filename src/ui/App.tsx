@@ -3,12 +3,12 @@
  * Okuma: `UiState` sinyalleri + salt-okunur `UiSource`. Yazma: yalnızca `UiCommands`.
  */
 import { render } from 'preact';
-import { SLOTS, type SlotId } from '../data/items';
-import { SLOT_NAMES, UI_RULES } from '../data/ui';
+import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
+import { OFFLINE_TEXT, RARITY_NAMES, SLOT_NAMES, UI_RULES } from '../data/ui';
 import { QUALITY_LEVELS } from '../render/QualitySettings';
 import type { Item } from '../sim/items';
 import { salvageValue, sellValue } from '../sim/inventory';
-import { formatDelta, formatNum, formatTimer, itemName, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
+import { formatDelta, formatDuration, formatNum, formatTimer, itemName, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
 import { NavIcon, SlotIcon, type NavIconId } from './icons';
 import { findItem, type Tab, type UiCommands, type UiSource, type UiState } from './state';
 import './ui.css';
@@ -250,6 +250,61 @@ function SkillsScreen() {
   );
 }
 
+/** Dönüş ekranı (Görev 8): ödül yüklemede uygulanmıştır; "Topla" yalnızca özeti kapatır. */
+function OfflineModal({ s }: Ctx) {
+  const r = s.offline.value;
+  if (!r) return null;
+  const T = OFFLINE_TEXT;
+  const best = r.bestRarity;
+  const extra = [r.equipped > 0 ? `${r.equipped} ${T.equipped}` : '', r.sold > 0 ? `${r.sold} ${T.sold}` : ''].filter(Boolean).join(' · ');
+  return (
+    <div class="modal-backdrop">
+      <div id="offline-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="offline-title">
+        <div id="offline-title" class="modal-title">
+          {T.title}
+        </div>
+        <div class="modal-sub">
+          {T.away}: <b id="offline-time">{formatDuration(r.elapsedMs)}</b>
+        </div>
+        <div class="modal-sub muted">{T.fought(r.farmStage)}</div>
+        <div class="reward-rows">
+          <div class="reward">
+            <span class="coin big" />
+            <span class="reward-label">{T.gold}</span>
+            <span id="offline-gold" class="reward-val">
+              +{formatNum(r.gold)}
+            </span>
+          </div>
+          <div class="reward">
+            <span class="reward-ico">◆</span>
+            <span class="reward-label">
+              {T.items}
+              {extra ? <small class="muted"> ({extra})</small> : null}
+            </span>
+            <span id="offline-items" class="reward-val">
+              {r.items}
+            </span>
+          </div>
+          {best ? (
+            <div class="reward">
+              <span class="reward-ico" style={{ color: RARITY_DEFS[best].color }}>
+                ★
+              </span>
+              <span class="reward-label">{T.best}</span>
+              <span class="reward-val" style={{ color: RARITY_DEFS[best].color }}>
+                {RARITY_NAMES[best]}
+              </span>
+            </div>
+          ) : null}
+        </div>
+        <button id="offline-collect" class="btn primary wide" onClick={() => (s.offline.value = null)}>
+          {T.collect}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const TABS: { id: Tab; label: string; icon: NavIconId }[] = [
   { id: 'battle', label: 'Savaş', icon: 'battle' },
   { id: 'inventory', label: 'Envanter', icon: 'inventory' },
@@ -292,6 +347,7 @@ function App(ctx: Ctx) {
       {tab === 'skills' ? <SkillsScreen /> : null}
       {tab === 'settings' ? <SettingsScreen {...ctx} /> : null}
       <Nav {...ctx} />
+      <OfflineModal {...ctx} />
     </div>
   );
 }

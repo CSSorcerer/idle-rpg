@@ -9,6 +9,10 @@ export interface Rng {
   /** Diziden eleman seçer. */
   pick<T>(arr: readonly T[]): T;
   chance(p: number): boolean;
+  /** İç durum (32-bit) — kayıt dosyası için (Görev 8). */
+  getState(): number;
+  /** Durumu geri yükle: sonraki çağrılar `getState()` anındaki akışla birebir devam eder. */
+  setState(s: number): void;
 }
 
 export function mulberry32(seed: number): Rng {
@@ -29,6 +33,10 @@ export function mulberry32(seed: number): Rng {
       return arr[Math.floor(next() * arr.length)] as T;
     },
     chance: (p) => next() < p,
+    getState: () => a,
+    setState: (s) => {
+      a = s >>> 0;
+    },
   };
 }
 

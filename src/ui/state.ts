@@ -10,6 +10,7 @@ import type { GameEvents } from '../core/events';
 import type { QualityLevel } from '../render/QualitySettings';
 import type { Inventory } from '../sim/inventory';
 import type { Item } from '../sim/items';
+import type { OfflineReward } from '../sim/offline';
 import { HERO_UID } from '../sim/events';
 import { itemName, rarityName } from './format';
 
@@ -92,6 +93,8 @@ export interface UiState {
   tab: Signal<Tab>;
   /** Seçili eşya (detay paneli); null = kapalı. */
   selected: Signal<number | null>;
+  /** Dönüş ekranı (Görev 8): uygulanmış çevrimdışı ödülün özeti; null = kapalı. */
+  offline: Signal<OfflineReward | null>;
 }
 
 export function createUiState(quality: QualityLevel = 'medium'): UiState {
@@ -114,6 +117,7 @@ export function createUiState(quality: QualityLevel = 'medium'): UiState {
     toasts: signal([]),
     tab: signal('battle'),
     selected: signal(null),
+    offline: signal(null),
   };
 }
 

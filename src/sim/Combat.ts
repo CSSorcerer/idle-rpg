@@ -198,6 +198,15 @@ export class Combat {
     return combatPower(this.hero.stats);
   }
 
+  /** Savaş RNG durumu (kayıt, Görev 8). */
+  get rngState(): number {
+    return this.rng.getState();
+  }
+
+  set rngState(v: number) {
+    this.rng.setState(v);
+  }
+
   /** Farm modundan çık: sıradaki aşama temizlenince boss'a ilerlenir. */
   challengeBoss(): void {
     this.farming = false;

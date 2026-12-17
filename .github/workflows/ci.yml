@@ -23,7 +23,9 @@ jobs:
         with: { node-version: 24, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21, cache: gradle }
+      # Varsayılan paket listesi artık olmayan 'tools'u ister → açık liste (compile/target SDK 37).
       - uses: android-actions/setup-android@v3
+        with: { packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0' }
       - run: npm ci
       - run: npm run android:sync
       - run: ./gradlew assembleDebug --no-daemon

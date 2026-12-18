@@ -3,7 +3,9 @@ import { EventBus } from '../../src/core/EventBus';
 import type { GameEvents } from '../../src/core/events';
 import { ARENA_GRAVEYARD } from '../../src/data/arenas';
 import { WAVE_RULES } from '../../src/data/combat';
-import { COMBAT_VIEW } from '../../src/data/presentation';
+import { CHARACTER_RIM_UNITS, COMBAT_VIEW } from '../../src/data/presentation';
+import { rimTintOf } from '../../src/procgen/materials';
+import { CHAR_SURFACE_UNIFORMS } from '../../src/procgen/characterSurface';
 import { getHumanoidClips } from '../../src/procgen/anim/clipBuilder';
 import { AnimationController } from '../../src/entities/AnimationController';
 import { createHumanoid } from '../../src/procgen/humanoid/HumanoidGenerator';
@@ -139,6 +141,27 @@ describe('CombatView olay → görünüm', () => {
     expect(view.heroDead).toBe(false);
     expect(view.heroAnim.isLocked).toBe(false);
     expect(view.heroAnim.clip).toBe('Idle');
+    view.dispose();
+  });
+
+  it('aşama 4: düşman başına kenar ışığı tonu (klon malzemede), kahraman kendi tonunda; kalite yüzey detayını açar/kapar', () => {
+    const { bus, view } = setup();
+    bus.emit('combat:spawn', { uid: 1, enemyId: 'grave_soldier', slot: 0, maxHp: 10, boss: false });
+    bus.emit('combat:spawn', { uid: 2, enemyId: 'skeleton_warrior', slot: 1, maxHp: 10, boss: false });
+    const tint = (uid: number) => rimTintOf(view.byUid.get(uid)!.mats[0]!).value;
+    const want = (k: string) => new Color(CHARACTER_RIM_UNITS[k]!.tint).multiplyScalar(CHARACTER_RIM_UNITS[k]!.scale);
+    expect(tint(1).equals(want('grave_soldier'))).toBe(true);
+    expect(tint(2).equals(want('skeleton_warrior'))).toBe(true);
+    let heroMat: MeshStandardMaterial | null = null;
+    view.hero.traverse((o) => {
+      const m = (o as { material?: MeshStandardMaterial[] }).material;
+      if (Array.isArray(m) && !heroMat) heroMat = m[0]!;
+    });
+    expect(rimTintOf(heroMat!).value.equals(want('hero'))).toBe(true);
+    view.setQuality('low');
+    expect(CHAR_SURFACE_UNIFORMS.uCharDetail.value).toBe(0);
+    view.setQuality('high');
+    expect(CHAR_SURFACE_UNIFORMS.uCharDetail.value).toBe(1);
     view.dispose();
   });
 

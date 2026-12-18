@@ -10,6 +10,7 @@ import { assembleSkinned, now } from '../skinned';
 import { buildQuadruped, type QuadPart } from './parts';
 import { buildQuadBones, computeQuadJoints, quadBoneIndex, type QuadProportions } from './skeleton';
 import type { QuadrupedDef } from './types';
+import { SURF } from '../characterSurface';
 
 export interface QuadrupedTemplate {
   root: Group;
@@ -53,6 +54,9 @@ export function buildQuadrupedTemplate(def: QuadrupedDef, seed: number): Quadrup
     runeColor: def.palette.rune,
     colorJitter: def.variance > 0 ? 0.035 : 0,
     rng,
+    // Aşama 4: kürk (iki ton) / kemik diş-diken-pençe / ağız içi; geri kalan (burun, göz çukuru) düz.
+    surface: (p) =>
+      p.mat === 'rune' ? SURF.plain : p.color === fur || p.color === furDark ? SURF.fur : p.color === def.palette.bone ? SURF.bone : p.color === def.palette.mouth ? SURF.skin : SURF.plain,
   });
   const root = new Group();
   root.name = def.id;

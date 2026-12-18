@@ -4,6 +4,7 @@
  */
 import {
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   ConeGeometry,
   CylinderGeometry,
@@ -19,7 +20,8 @@ import { alignY, lathe, limb, place, seg } from '../geom';
 import type { BoneName, Joints, Proportions } from './skeleton';
 import type { HumanoidDef } from './types';
 
-import type { MaterialSlot, Part as SkinPart } from '../skinned';
+import type { MaterialSlot, Part as SkinPart, SkinOut } from '../skinned';
+import { SURF } from '../characterSurface';
 
 export type { MaterialSlot };
 export type Part = SkinPart<BoneName>;
@@ -40,6 +42,81 @@ function trunk(
   seg = 12,
 ): BufferGeometry {
   return place(lathe(profile, height, seg), p0, [0, 0, 0], [sx, 1, sz]);
+}
+
+
+/** Deterministik [0,1) karma (rng akışını değiştirmeden: yeni parçalar eski seed sonuçlarını bozmasın). */
+function hash01(i: number, salt: number): number {
+  const x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/**
+ * Gövde yüksekliğine göre omurga zinciri ağırlığı (pelerin/etek, aşama 4): göğüs → omurga → kalça arası
+ * yumuşak geçiş; `side` verilirse alt kısım o tarafın uyluğuna da kayar (yürürken bacak içinden geçmesin).
+ */
+function trunkSkin(j: Joints, sideReach: number) {
+  return (p: Vector3, o: SkinOut<BoneName>): void => {
+    const y = p.y;
+    if (y >= j.chest.y) {
+      o.a = 'chest';
+      o.b = 'spine';
+      o.w = Math.min(1, 0.5 + (y - j.chest.y) / Math.max(0.05, j.neck.y - j.chest.y));
+    } else if (y >= j.spine.y) {
+      o.a = 'spine';
+      o.b = 'chest';
+      o.w = 0.5 + 0.5 * (1 - (y - j.spine.y) / Math.max(0.05, j.chest.y - j.spine.y));
+    } else if (y >= j.hips.y || sideReach <= 0) {
+      o.a = 'hips';
+      o.b = 'spine';
+      o.w = Math.min(1, 0.5 + (j.spine.y - y) / Math.max(0.05, j.spine.y - j.hips.y) * 0.5);
+    } else {
+      // Kalça altı: dışa doğru uyluğa kayar.
+      const side = p.x >= 0 ? 'thigh_L' : 'thigh_R';
+      const depth = Math.min(1, (j.hips.y - y) / 0.35);
+      const lateral = Math.min(1, Math.abs(p.x) / Math.max(0.05, Math.abs(j.thigh_L.x) * 2));
+      o.a = 'hips';
+      o.b = side;
+      o.w = 1 - sideReach * depth * lateral;
+    }
+  };
+}
+
+/** Sırt pelerini: omuzdan sarkan, alta doğru genişleyip geriye açılan kıvrımlı kumaş tabaka (tek yüz, DoubleSide). */
+function capeGeo(j: Joints, b: number, cape: NonNullable<HumanoidDef['armor']['cape']>, salt: number): BufferGeometry {
+  const cols = seg(10);
+  const rows = 9;
+  const top = j.neck.y - 0.035;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const rx = (0.2 + 0.09 * Math.min(1, t * 4)) * b * cape.width * (1 + 0.3 * t);
+    const rz = 0.12 + 0.11 * Math.min(1, t * 3.5) + 0.07 * t;
+    const A = 1.05 + 0.15 * t;
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols;
+      const a = (u - 0.5) * 2 * A;
+      // Dikey kıvrımlar alta doğru derinleşir.
+      const fold = Math.sin(u * Math.PI * 6) * 0.018 * t;
+      let y = top - t * cape.length;
+      if (r === rows && cape.tatter > 0) y += hash01(c, salt) * cape.tatter * 0.22;
+      else if (r === rows - 1 && cape.tatter > 0) y += hash01(c + 50, salt) * cape.tatter * 0.05;
+      pos.push(Math.sin(a) * rx, y, j.chest.z - Math.cos(a) * (rz + fold) - 0.03 * t);
+    }
+  }
+  const w = cols + 1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * w + c;
+      idx.push(i, i + w, i + 1, i + 1, i + w, i + w + 1);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Kafatası (çene, koyu göz çukurları + parlayan gözler). */
@@ -390,6 +467,21 @@ export function buildArmor(def: HumanoidDef, p: Proportions, j: Joints, rng: Rng
           color: k === 2 ? c.trim : c.metal,
         });
       }
+      if (a.pauldrons.rim) {
+        // Kubbe kenarında süs şeridi (aşınmış kenar okunur) + altta deri kayış.
+        const ring = new TorusGeometry(R * Math.sin(1.3) * 1.01, R * 0.07, 4, seg(16));
+        ring.rotateX(Math.PI / 2);
+        ring.translate(0, R * Math.cos(1.3), 0);
+        parts.push({ geo: place(ring, center.clone(), [0, 0, tilt], [1.15, 0.8, 1.05]), bone: `shoulder_${S}`, mat: 'metal', color: c.trim });
+        const strap = new TorusGeometry(0.075 * b, 0.012, 3, seg(12));
+        parts.push({
+          geo: place(strap, arm.clone().add(v(0.01 * s, -0.075, 0)), [Math.PI / 2, 0, 0], [1, 1, 3.2]),
+          bone: `arm_${S}`,
+          mat: 'body',
+          color: c.leather,
+          surf: SURF.leather,
+        });
+      }
       // Dikenler
       const n = a.pauldrons.spikes;
       for (let i = 0; i < n; i++) {
@@ -461,6 +553,134 @@ export function buildArmor(def: HumanoidDef, p: Proportions, j: Joints, rng: Rng
       bone: 'hips',
       mat: 'body',
       color: c.cloth,
+    });
+  }
+
+  // --- Aşama 4: karın lamları ---
+  if (a.lames) {
+    const y0 = j.chest.y - 0.03;
+    const y1 = j.spine.y + 0.02;
+    for (let i = 0; i < a.lames; i++) {
+      const yc = y1 + ((y0 - y1) * (i + 0.5)) / a.lames;
+      const h = ((y0 - y1) / a.lames) * 1.15;
+      const r = (0.142 + 0.008 * i) * b;
+      parts.push({
+        geo: trunk(v(0, yc - h / 2, 0.004), h, [[r * 0.97, 0], [r, 0.5], [r * 1.03, 1]], 1.2, 0.95, 12),
+        bone: 'spine',
+        mat: 'metal',
+        color: i % 2 === 0 ? c.metal : c.trim,
+        blend: { parent: 'hips', from: j.spine, to: j.chest, range: 0.5 },
+      });
+    }
+  }
+
+  // --- Aşama 4: boyun koruması ---
+  if (a.gorget) {
+    const y = j.neck.y - 0.05;
+    parts.push({
+      geo: trunk(v(0, y, 0.005), 0.09, [[0.15 * b, 0], [0.12 * b, 0.55], [0.075 * b, 1]], 1.25, 1.05, 14),
+      bone: 'chest',
+      mat: 'metal',
+      color: c.metal,
+    });
+    parts.push({
+      geo: place(new TorusGeometry(0.15 * b, 0.011, 4, seg(16)), v(0, y + 0.004, 0.005), [Math.PI / 2, 0, 0], [1.25, 1.05, 1]),
+      bone: 'chest',
+      mat: 'metal',
+      color: c.trim,
+    });
+  }
+
+  // --- Aşama 4: göğüs çapraz kayışı (sol omuzdan sağ kalçaya) ---
+  if (a.baldric) {
+    const mid = j.chest.clone().add(v(0, (j.neck.y - j.chest.y) * 0.25, 0));
+    // Yalnız ön yarı (+ yanlara taşan uçlar): arkası pelerinin altında kalır, sırtta havada çizgi gibi durmasın.
+    const sash = new TorusGeometry(0.205 * b, 0.022, 3, seg(16), Math.PI + 0.5);
+    sash.rotateZ(-0.25);
+    sash.rotateX(Math.PI / 2);
+    sash.scale(1.16, 1, 1.02);
+    sash.rotateZ(0.72);
+    parts.push({
+      geo: place(sash, mid),
+      bone: 'chest',
+      mat: 'body',
+      color: c.leather,
+      surf: SURF.leather,
+      blend: { parent: 'spine', from: j.spine, to: j.chest, range: 0.4 },
+    });
+    // Kayış tokası (göğüs önü)
+    parts.push({
+      geo: place(new BoxGeometry(0.045, 0.045, 0.02), j.chest.clone().add(v(0.035, (j.neck.y - j.chest.y) * 0.4, 0.205 * b * 1.0)), [0, 0, 0.75]),
+      bone: 'chest',
+      mat: 'metal',
+      color: c.trim,
+    });
+  }
+
+  // --- Aşama 4: keseler (kemer yanları/arka) ---
+  if (a.pouches) {
+    const y = j.spine.clone().add(v(0, -0.04, 0));
+    const R = 0.135 * b;
+    for (let i = 0; i < a.pouches; i++) {
+      const ang = Math.PI * (0.62 + (0.75 * i) / Math.max(1, a.pouches - 1)) * (i % 2 === 0 ? 1 : -1);
+      const p0 = y.clone().add(v(Math.sin(ang) * R * 1.22, 0, Math.cos(ang) * R * 1.0));
+      parts.push({ geo: place(new BoxGeometry(0.075, 0.085, 0.045), p0, [0, ang, 0]), bone: 'hips', mat: 'body', color: c.leather, surf: SURF.leather });
+      parts.push({
+        geo: place(new BoxGeometry(0.08, 0.03, 0.05), p0.clone().add(v(0, 0.035, 0)), [0, ang, 0]),
+        bone: 'hips',
+        mat: 'body',
+        color: c.leather,
+        surf: SURF.leather,
+        wear: 0.6,
+      });
+    }
+  }
+
+  // --- Aşama 4: katmanlı etek (zincir alt kat + deri şeritler) ---
+  if (a.skirt) {
+    const sk = a.skirt;
+    const yTop = j.spine.y - 0.035;
+    const rTop = 0.14 * b;
+    if (sk.mail) {
+      const g = new CylinderGeometry(rTop * 1.02, rTop * 1.32, sk.length * 0.8, seg(14), 3, true);
+      parts.push({
+        geo: place(g, v(0, yTop - sk.length * 0.4, 0), [0, 0, 0], [1.18, 1, 0.92]),
+        bone: 'hips',
+        mat: 'metal',
+        color: c.metal,
+        surf: SURF.mail,
+        skin: trunkSkin(j, 0.8),
+      });
+    }
+    for (let i = 0; i < sk.strips; i++) {
+      const ang = (i / sk.strips) * Math.PI * 2 + Math.PI / sk.strips;
+      const len = sk.length * (0.9 + 0.2 * hash01(i, 7));
+      const w = ((2 * Math.PI * rTop * 1.2) / sk.strips) * 0.82;
+      const strip = new BoxGeometry(w, len, 0.014, 1, 3, 1);
+      // Dışa açılma: üst kemerde, alt uç dışarı.
+      strip.translate(0, -len / 2, 0);
+      strip.rotateX(0.16);
+      const r = rTop * 1.28;
+      parts.push({
+        geo: place(strip, v(Math.sin(ang) * r * 1.15, yTop + 0.02, Math.cos(ang) * r * 0.95), [0, ang, 0]),
+        bone: 'hips',
+        mat: 'body',
+        color: i % 2 === 0 ? c.leather : c.cloth,
+        surf: i % 2 === 0 ? SURF.leather : SURF.cloth,
+        skin: trunkSkin(j, 0.85),
+      });
+    }
+  }
+
+  // --- Aşama 4: sırt pelerini ---
+  if (a.cape) {
+    parts.push({
+      geo: capeGeo(j, b, a.cape, def.id.length + a.cape.length * 10),
+      bone: 'chest',
+      mat: 'body',
+      color: c.cloth,
+      surf: SURF.cloth,
+      skin: trunkSkin(j, 0),
     });
   }
 

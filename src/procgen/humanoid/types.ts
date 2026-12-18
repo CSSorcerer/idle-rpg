@@ -40,8 +40,23 @@ export interface HumanoidDef {
   };
   armor: {
     helmet?: HelmetKind;
-    /** Omuzluk boyutu (1 = normal) ve diken sayısı. */
-    pauldrons?: { size: number; spikes: number };
+    /** Omuzluk boyutu (1 = normal) ve diken sayısı; `rim` = kubbe kenarında süs şeridi + deri kayış (aşama 4). */
+    pauldrons?: { size: number; spikes: number; rim?: boolean };
+    /**
+     * Sırt pelerini (aşama 4): omuzdan boy (m), genişlik çarpanı, yırtık uç (0 = düz kenar, 1 = derin yırtık).
+     * Kumaş; üst kısım göğüs, alt kısım omurga/kalça kemiğine yumuşak bağlı.
+     */
+    cape?: { length: number; width: number; tatter: number };
+    /** Kemer altı katmanlı etek (aşama 4): boy (m), deri şerit sayısı, altında zincir etek. */
+    skirt?: { length: number; strips: number; mail: boolean };
+    /** Göğüs çapraz kayışı (aşama 4). */
+    baldric?: boolean;
+    /** Kemerde kese sayısı (aşama 4). */
+    pouches?: number;
+    /** Boyun koruması (aşama 4). */
+    gorget?: boolean;
+    /** Göğüslük ile kemer arası karın lamı sayısı (aşama 4). */
+    lames?: number;
     chest?: boolean;
     belt?: boolean;
     tassets?: boolean;

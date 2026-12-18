@@ -12,6 +12,25 @@ import { assembleSkinned, now, type Part } from '../skinned';
 import { buildArmor, buildBody } from './parts';
 import { BONE_NAMES, boneIndex, buildBones, computeJoints, type BoneName, type Proportions } from './skeleton';
 import type { HumanoidDef } from './types';
+import { SURF } from '../characterSurface';
+import type { Part as HumanoidPart } from './parts';
+
+/** Parça → yüzey türü (aşama 4): palet rengine göre kumaş/deri/ten/kemik; metal yuvası süs (trim) ya da metal. */
+export function humanoidSurface(def: HumanoidDef): (p: HumanoidPart) => number {
+  const c = def.palette;
+  const boneSkin = def.body === 'bone' || def.head === 'skull';
+  return (p) => {
+    if (p.mat === 'rune') return SURF.plain;
+    if (p.mat === 'metal') return p.color === c.trim ? SURF.trim : SURF.metal;
+    if (p.color === c.cloth) return SURF.cloth;
+    if (p.color === c.leather) return SURF.leather;
+    if (p.color === c.skin) return boneSkin ? SURF.bone : SURF.skin;
+    if (p.color === BONE_IVORY) return SURF.bone;
+    return SURF.plain;
+  };
+}
+/** Boynuz kemiği rengi (parts.ts boynuzlu kask). */
+const BONE_IVORY = 0xd8ccb0;
 
 export { SLOT_ORDER } from '../skinned';
 
@@ -75,6 +94,7 @@ export function buildHumanoid(baseDef: HumanoidDef, seed: number): HumanoidTempl
     runeColor: def.palette.rune,
     colorJitter: def.variance > 0 ? 0.04 : 0,
     rng,
+    surface: humanoidSurface(def),
   });
   const root = new Group();
   root.name = def.id;

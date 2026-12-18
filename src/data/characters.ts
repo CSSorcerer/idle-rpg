@@ -31,13 +31,20 @@ export const HERO_KNIGHT: HumanoidDef = {
   },
   armor: {
     helmet: 'great',
-    pauldrons: { size: 1.35, spikes: 3 },
+    pauldrons: { size: 1.35, spikes: 3, rim: true },
     chest: true,
     belt: true,
     tassets: true,
     gauntlets: true,
     boots: true,
     weapon: 'greatsword',
+    // Görsel kalite aşama 4: siluet katmanları.
+    cape: { length: 0.78, width: 0.78, tatter: 0.4 },
+    skirt: { length: 0.36, strips: 8, mail: true },
+    baldric: true,
+    pouches: 2,
+    gorget: true,
+    lames: 2,
   },
 };
 
@@ -75,6 +82,9 @@ export const ENEMY_GRAVE_SOLDIER: HumanoidDef = {
     belt: true,
     gauntlets: true,
     weapon: 'axe',
+    // Aşama 4: yırtık pelerin + deri etek şeritleri (koyu siluete katman).
+    cape: { length: 0.92, width: 0.95, tatter: 1 },
+    skirt: { length: 0.3, strips: 6, mail: false },
   },
 };
 

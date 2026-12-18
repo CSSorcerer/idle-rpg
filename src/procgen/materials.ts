@@ -2,6 +2,7 @@
 import { Color, DoubleSide, MeshStandardMaterial, type Material } from 'three';
 import type { MaterialSlot } from './skinned';
 import { CHARACTER_RIM } from '../data/presentation';
+import { injectSurface } from './characterSurface';
 
 /**
  * Karakter kenar ışığı (Görsel kalite aşama 1): görüş açısına dik yüzeylere (siluet) eklenen soğuk emissive —
@@ -13,33 +14,69 @@ export const RIM_UNIFORMS = {
   uRimPower: { value: CHARACTER_RIM.power },
 };
 
+/**
+ * Görsel kalite aşama 4: malzeme başına kenar ışığı tonu (`CHARACTER_RIM_UNITS` → tint × scale). Uniform nesnesi
+ * malzemeye bağlı tutulur (WeakMap; `userData` klonda JSON'a çevrildiği için orada değil) → `cloneCharacterMaterial`
+ * klonu kendi tonunu alır, program paylaşılır.
+ */
+const rimTints = new WeakMap<Material, { value: Color }>();
+export function rimTintOf(mat: Material): { value: Color } {
+  let u = rimTints.get(mat);
+  if (!u) {
+    u = { value: new Color(1, 1, 1) };
+    rimTints.set(mat, u);
+  }
+  return u;
+}
+
+/** Malzemelerin kenar ışığı tonunu ayarlar (renk sRGB hex × ölçek). */
+export function setRimTint(mats: readonly Material[], tint: number, scale: number): void {
+  for (const m of mats) rimTintOf(m).value.set(tint).multiplyScalar(scale);
+}
+
 /** Kenar ışığı shader enjeksiyonu (başka `onBeforeCompile` zincirleri de çağırır: boss kor derisi). */
-export function injectRim(shader: { uniforms: Record<string, { value: unknown }>; fragmentShader: string }): void {
+export function injectRim(shader: { uniforms: Record<string, { value: unknown }>; fragmentShader: string }, mat?: Material): void {
   shader.uniforms['uRimColor'] = RIM_UNIFORMS.uRimColor;
   shader.uniforms['uRimPower'] = RIM_UNIFORMS.uRimPower;
+  shader.uniforms['uRimTint'] = mat ? rimTintOf(mat) : { value: new Color(1, 1, 1) };
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPower;')
+    .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform vec3 uRimTint;\nuniform float uRimPower;')
     .replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
   float rimNV = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
   // Üst kenarlar daha parlak (ay yukarıdan): görünüm uzayı normalinin y'si.
-  totalEmissiveRadiance += uRimColor * pow(rimNV, uRimPower) * (0.55 + 0.45 * saturate(normal.y + 0.3));`,
+  totalEmissiveRadiance += uRimColor * uRimTint * pow(rimNV, uRimPower) * (0.55 + 0.45 * saturate(normal.y + 0.3));`,
     );
 }
 
 /** Malzemeye kenar ışığı enjekte eder (`userData.rim` → `cloneCharacterMaterial` klonda yeniden uygular). */
 export function addCharacterRim(mat: MeshStandardMaterial): void {
   mat.userData['rim'] = true;
-  mat.onBeforeCompile = (shader) => injectRim(shader);
+  mat.onBeforeCompile = (shader) => injectRim(shader, mat);
   mat.customProgramCacheKey = () => 'charRim';
+}
+
+/**
+ * Katmanlı karakter yüzeyi + kenar ışığı (aşama 4, `procgen/characterSurface`): humanoid/dört ayaklı gövde ve metal
+ * yuvası. Geometride `surf` özniteliği gerekir (`AssembleOptions.surface`).
+ */
+const SURFACE_DECORATOR = 'charSurface';
+export function addCharacterSurface(mat: MeshStandardMaterial): void {
+  mat.userData['decorator'] = SURFACE_DECORATOR;
+  mat.userData['rim'] = true;
+  mat.onBeforeCompile = (shader) => {
+    injectSurface(shader);
+    injectRim(shader, mat);
+  };
+  mat.customProgramCacheKey = () => SURFACE_DECORATOR;
 }
 
 /**
  * Özel shader süsleyicileri (aşama 2: boss kor derisi). `userData.decorator` adıyla kaydedilir; `clone()`
  * `onBeforeCompile`'ı taşımadığı için `cloneCharacterMaterial` klona yeniden uygular.
  */
-const decorators = new Map<string, (m: MeshStandardMaterial) => void>();
+const decorators = new Map<string, (m: MeshStandardMaterial) => void>([[SURFACE_DECORATOR, addCharacterSurface]]);
 export function registerMaterialDecorator(key: string, fn: (m: MeshStandardMaterial) => void): void {
   decorators.set(key, fn);
 }
@@ -62,7 +99,7 @@ export function getMaterial(slot: MaterialSlot, runeColor: number): MeshStandard
   if (slot === 'body') {
     if (!body) {
       body = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: DoubleSide });
-      addCharacterRim(body);
+      addCharacterSurface(body);
     }
     body.name = 'char_body';
     return body;
@@ -70,7 +107,7 @@ export function getMaterial(slot: MaterialSlot, runeColor: number): MeshStandard
   if (slot === 'metal') {
     if (!metal) {
       metal = new MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.75, flatShading: true, side: DoubleSide });
-      addCharacterRim(metal);
+      addCharacterSurface(metal);
     }
     metal.name = 'char_metal';
     return metal;

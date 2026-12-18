@@ -271,3 +271,38 @@ export const POST_FX = {
  * `intensity` doğrusal çarpan, `power` kenar keskinliği (büyük = ince). Arena `rim` ile renk/şiddet değiştirebilir.
  */
 export const CHARACTER_RIM = { color: 0x9ab4e8, intensity: 0.32, power: 3 } as const;
+
+/**
+ * Karakter başına kenar ışığı ayarı (Görsel kalite aşama 4): `CHARACTER_RIM` rengi × `tint` × `scale`. Koyu
+ * kumaşlı/kürklü düşmanlar daha güçlü, zaten parlak kemik iskelet daha zayıf (beyaz patlamasın). Anahtar:
+ * `hero` + `EnemyId`. Görünüm başına malzeme klonunda uniform (shader yeniden derlenmez).
+ */
+export const CHARACTER_RIM_UNITS: Readonly<Record<string, { tint: number; scale: number }>> = {
+  hero: { tint: 0xfff2e0, scale: 1.2 },
+  grave_soldier: { tint: 0xd8e4ff, scale: 1.55 },
+  skeleton_warrior: { tint: 0xe8f0ff, scale: 0.75 },
+  dire_wolf: { tint: 0xd0dcff, scale: 1.2 },
+  ash_crown: { tint: 0xffffff, scale: 1 },
+};
+
+/**
+ * Karakter katmanlı yüzeyi (Görsel kalite aşama 4, `procgen/characterSurface`). Tür başına pürüzlülük/metaliklik
+ * (sıra = `SURF` kodları: deri, kumaş, işlenmiş deri, kemik, kürk, metal, süs metali, düz, zincir). Kenar aşınması
+ * köşe `surf.y` (keskin kenar / açık kenar) + gürültü eşiği; low yalnız tür pürüzlülüğü + gürültüsüz kenar aşınması
+ * + ayak kiri. Ölçekler 1/m (bağlama pozu konumu).
+ */
+export const CHARACTER_SURFACE = {
+  roughness: [0.62, 0.95, 0.6, 0.55, 0.88, 0.46, 0.36, 0.85, 0.55],
+  metalness: [0, 0, 0, 0, 0, 0.8, 0.9, 0, 0.85],
+  wear: { threshold: 0.45, soft: 0.25, noise: 0.35, color: 0xa8a6a0, strength: 0.65, roughness: 0.22, leatherPolish: 0.3 },
+  grime: { scale: 8, strength: 0.4, roughness: 0.28 },
+  scratch: { scale: 42, threshold: 0.975 },
+  cloth: { scale: 18, fiber: 55, mottle: 0.3, hemDarken: 0.4 },
+  leather: { scale: 26, mottle: 0.26 },
+  bone: { scale: 14, crack: 0.35 },
+  fur: { scale: 60, stretch: 0.22, contrast: 0.55 },
+  mail: { scale: 150, contrast: 0.5 },
+  dirt: { height: 0.45, strength: 0.38 },
+  /** Türev tabanlı kabartı normali şiddeti (yalnız `characterDetail`). */
+  bump: 0.55,
+} as const;

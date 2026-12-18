@@ -11,13 +11,14 @@ import { Color, Group, Material, Mesh, MeshStandardMaterial, type Object3D } fro
 import type { ArenaDef } from '../data/arenas';
 import { HERO_KNIGHT } from '../data/characters';
 import { ENEMIES, type EnemyId } from '../data/enemies';
-import { BLOB_SHADOW, COMBAT_VIEW, SKILL_FX } from '../data/presentation';
+import { BLOB_SHADOW, CHARACTER_RIM_UNITS, COMBAT_VIEW, SKILL_FX } from '../data/presentation';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import { HERO_UID } from '../sim/events';
 import { createCharacter } from '../procgen/characters';
 import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
-import { cloneCharacterMaterial } from '../procgen/materials';
+import { cloneCharacterMaterial, setRimTint } from '../procgen/materials';
+import { setCharacterSurfaceDetail } from '../procgen/characterSurface';
 import { setBossSurfaceDetail } from '../procgen/boss/bossMaterials';
 import { AnimationController } from '../entities/AnimationController';
 import { DamageNumbers } from '../vfx/DamageNumbers';
@@ -102,6 +103,7 @@ export class CombatView {
     this.hero.name = 'hero';
     this.hero.position.set(def.layout.hero[0], 0, def.layout.hero[1]);
     this.hero.rotation.y = Math.PI; // -Z'ye (düşman tarafına) bak
+    applyRim(collectMaterials(this.hero), 'hero');
     this.heroAnim = new AnimationController(this.hero);
     this.heroNumberHeight = COMBAT_VIEW.numberHeight.humanoid;
     this.rarity = new RarityVfx(bus, this.hero, {
@@ -152,6 +154,7 @@ export class CombatView {
     this.blobs.enabled = QUALITY_PRESETS[level].shadowMapSize === 0;
     this.vfx.setQuality(level);
     setBossSurfaceDetail(QUALITY_PRESETS[level].characterDetail);
+    setCharacterSurfaceDetail(QUALITY_PRESETS[level].characterDetail);
   }
 
   /** Kullanımdaki (serbest olmayan) görünüm sayısı. */
@@ -422,6 +425,7 @@ export class CombatView {
     const object = inst.object;
     object.name = `enemy_${id}_${this.pool.length}`;
     const mats = ownMaterials(object);
+    applyRim(mats, id);
     const runes = mats.filter((m): m is MeshStandardMaterial => m instanceof MeshStandardMaterial && m.name.startsWith('char_rune'));
     const v: EnemyView = {
       id,
@@ -494,6 +498,21 @@ function setPhaseGlow(v: EnemyView, phase: number): void {
   v.phase = phase;
   const k = 1 + COMBAT_VIEW.boss.runeBoost * phase;
   for (let i = 0; i < v.runes.length; i++) v.runes[i]!.emissiveIntensity = v.runeBase[i]! * k;
+}
+
+/** Aşama 4: karakter başına kenar ışığı tonu/şiddeti (`CHARACTER_RIM_UNITS`; yoksa varsayılan). */
+function applyRim(mats: readonly Material[], key: string): void {
+  const r = CHARACTER_RIM_UNITS[key];
+  if (r) setRimTint(mats, r.tint, r.scale);
+}
+
+function collectMaterials(root: Object3D): Material[] {
+  const out: Material[] = [];
+  root.traverse((o) => {
+    const m = o as Mesh;
+    if (m.isMesh) out.push(...(Array.isArray(m.material) ? m.material : [m.material]));
+  });
+  return out;
 }
 
 /** Görünümün malzemelerini klonlar (paylaşılan önbellek malzemeleri solmadan etkilenmesin). */

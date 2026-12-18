@@ -63,7 +63,7 @@ export function addEmberSkin(mat: MeshStandardMaterial): void {
       .replace('#include <common>', '#include <common>\nattribute float ember;\nvarying float vEmber;\nvarying vec3 vRest;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vEmber = ember;\n  vRest = position;');
     // Önce kenar ışığı (emissive sonrası eklenir), sonra kor çarpanı doğrudan emissive'in ardına → kenar ışığı çarpılmaz.
-    injectRim(shader);
+    injectRim(shader, mat);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -147,7 +147,7 @@ export function bossMaterials(def: BossDef): Record<MaterialSlot, Material> {
   const bone = new MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.15, side: DoubleSide });
   bone.name = `char_bone_${def.id}`;
   bone.userData['rim'] = true;
-  bone.onBeforeCompile = (shader) => injectRim(shader);
+  bone.onBeforeCompile = (shader) => injectRim(shader, bone);
   bone.customProgramCacheKey = () => 'charRim';
   set = { body: skin, metal: bone, rune: getMaterial('rune', def.palette.rune) };
   cache.set(def.id, set);

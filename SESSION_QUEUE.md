@@ -4,22 +4,19 @@
 
 ---
 
-## ▶ Görsel kalite — aşama 4 (sıradaki oturumun tek görevi)
+## ▶ Görsel kalite — aşama 5 (sıradaki oturumun tek görevi)
 
-Aşama 1 (`claude/visual-quality-1`, PR #26) + 2 (`claude/visual-quality-2`, PR #27) + 3 (`claude/visual-quality-3`, #27'ye
-yığılı): kamera/ışık/post-fx/zemin/atmosfer, Kül Tacı + boss arenası, yetenek VFX'leri (şerit mesh + ortak enerji shader'ı +
-ışık patlaması). Ayrıntı: PROJECT_STATE "Görsel kalite aşama 1/2/3". Yeni dalı `claude/visual-quality-3` üstüne aç.
+Aşama 1–4 dalları yığılı: `claude/visual-quality-1` (#26) ← `-2` (#27) ← `-3` (#28) ← `-4` (#28'e yığılı). Ayrıntı:
+PROJECT_STATE "Görsel kalite aşama 1/2/3/4". Yeni dalı `claude/visual-quality-4` üstüne aç.
 
-**Görev: kahraman/düşman model detayı.** Katmanlı malzemeler (metal kenar aşınması, deri/kumaş ayrımı, ince detay normal —
-dokusuz shader ya da küçük prosedürel doku, `characterDetail` kalitesine bağlı), kahraman zırh siluetini zenginleştir (omuzluk,
-pelerin/etek katmanı, kemer), düşman başına okunurluk (kenar ışığı ayarı). Tris bütçesi TD §4; low'da dc/tris artışı ölçülü.
-Önce/sonra ekran görüntüsü (412×915, `?stage=5` + `?stage=40`, `&anim=Idle&at=0.4`), ART_ASSETS'e `geçici-kalite`, low/medium/high
-dc + tris ölçümü.
+**Görev: yeni dekor türleri + anlatı.** Ahşap iskele/merdiven/kalaslar, iri yontulmuş kaya blokları (yosun/liken katmanlı),
+mezar taşları, yerde zırhlı savaşçı cesedi (aşama 4 `characterSurface` malzemesi + humanoid parçaları yeniden kullanılabilir);
+kadraj kenarlarında (portre görünür zemin yarı genişliği ±2–3 m, savaş ayak izi testi). Yağmur sıçraması + ıslak zemin
+dalgacıkları (graveyard). Low'da dc/tris ölçülü (instancing), ayarlar `data/arenas`. Önce/sonra ekran görüntüsü (412×915,
+`?stage=5/15/25/40&anim=Idle&at=0.4`), ART_ASSETS `geçici-kalite`, low/medium/high dc + tris.
 
-## Görsel kalite — sonraki aşamalar (sırayla)
-- **Aşama 5 — yeni dekor türleri + anlatı:** ahşap iskele/merdiven/kalaslar, iri yontulmuş kaya blokları (yosun/liken
-  katmanlı), mezar taşları, yerde zırhlı savaşçı cesedi; kadraj kenarlarında (portre görünür zemin yarı genişliği
-  ±2–3 m, savaş ayak izi testi). Yağmur sıçraması + ıslak zemin dalgacıkları (graveyard).
+## Görsel kalite — sonraki aşamalar
+- Aşama 5 sonrası: kullanıcı geri bildirimine göre (aşama 1–5 görselleri telefonda).
 
 ---
 
@@ -35,5 +32,5 @@ dc + tris ölçümü.
 ---
 
 ## Sonraki (özet)
-- Görsel kalite aşama 4–5 (yukarıda). Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).
-- Kullanıcı: aşama 1–3 görsellerini telefonda gör (low'da ≥30 FPS? özellikle `?stage=40` boss arenası + yetenek anları); `geçici-kalite` toplu onayına aşama 1–3 kalemlerini ekle.
+- Görsel kalite aşama 5 (yukarıda). Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).
+- Kullanıcı: aşama 1–4 görsellerini telefonda gör (low'da ≥30 FPS? özellikle `?stage=40` boss arenası + yetenek anları); `geçici-kalite` toplu onayına aşama 1–4 kalemlerini ekle (aşama 4: pelerin boyu/kenar aşınması/çizik yoğunluğu/düşman kenar ışığı).

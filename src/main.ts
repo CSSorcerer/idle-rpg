@@ -123,6 +123,8 @@ const view = new CombatView(startArena, bus, {
 view.rarity.setEquipped(combat.inventory.equippedList());
 arena.scene.add(view.root);
 rig.follow(view.hero);
+// Aşama 3: yetenek vuruşunda kısa ışık patlaması (ateş ışığı havuzundan ödünç; low'da yok).
+bus.on('vfx:flash', (p) => arena.flash(p.x, p.y, p.z, p.color));
 
 const applyQuality = (level: QualityLevel): void => {
   if (renderer.level === level) return;

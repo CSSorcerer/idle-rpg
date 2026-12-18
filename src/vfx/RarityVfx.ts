@@ -273,7 +273,7 @@ export class RarityVfx {
     this.aura.visible = false;
     this.aura.renderOrder = 870;
 
-    this.particles = new SkillVfx(new ParticlePool(RARITY_VFX.particleCapacity), (opts.seed ?? 29) + 1);
+    this.particles = new SkillVfx(new ParticlePool(RARITY_VFX.particleCapacity), (opts.seed ?? 29) + 1, false);
     this.particles.points.name = 'rarityParticles';
 
     this.root.add(this.beamMesh, this.aura, this.particles.points);

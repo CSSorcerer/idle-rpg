@@ -27,7 +27,7 @@ import { createEnvMap } from '../procgen/env/envMap';
 import { FIRE_UNIFORMS } from '../procgen/env/fire';
 import { applyAtmosphereBudget, ATMO_UNIFORMS, createAtmosphere, type AtmoMesh } from '../procgen/env/atmosphere';
 import { RIM_UNIFORMS } from '../procgen/materials';
-import { CHARACTER_RIM } from '../data/presentation';
+import { CHARACTER_RIM, SKILL_FX } from '../data/presentation';
 import { MAX_POINT_LIGHTS, QUALITY_PRESETS, type QualityLevel } from '../render/QualitySettings';
 
 const DEG = Math.PI / 180;
@@ -61,6 +61,13 @@ export class Arena {
   private readonly lightBase: number[] = [];
   private flicker = 0;
   private time = 0;
+  /**
+   * Aşama 3 ışık patlaması: ödünç alınan ateş ışığı yuvası (-1 = yok), geçen süre ve yuvanın asıl konum/renk/menzili
+   * (bitince geri yüklenir). Işık sayısı/görünürlüğü değişmez → shader yeniden derlenmez.
+   */
+  private flashSlot = -1;
+  private flashT = 0;
+  private readonly flashSave = { pos: new Vector3(), color: new Color(), distance: 0 };
   private quality: QualityLevel = 'medium';
 
   /** renderer verilirse PMREM ortam haritası üretilir (testlerde verilmez). */
@@ -104,6 +111,7 @@ export class Arena {
   }
 
   private build(def: ArenaDef): void {
+    this.flashSlot = -1; // ışıklar aşağıda yeniden konumlanır
     this.bg.set(def.background);
     this.fog.color.set(def.background);
     this.fog.near = def.fog.near;
@@ -180,8 +188,50 @@ export class Arena {
     return n;
   }
 
+  /** Etkin ışık patlaması yuvası (-1 = yok). */
+  get flashLight(): number {
+    return this.flashSlot;
+  }
+
+  /**
+   * Kısa ışık patlaması (yetenek vuruşu): kalite bütçesindeki son görünür ateş ışığı `SKILL_FX.light.life` süresince
+   * vuruş noktasına taşınır, sonra yerine döner. low'da (`pointLights` 0) yapılmaz → false.
+   */
+  flash(x: number, y: number, z: number, color: number): boolean {
+    const n = QUALITY_PRESETS[this.quality].pointLights;
+    if (n === 0) return false;
+    const i = n - 1;
+    const l = this.fireLights[i]!;
+    if (this.flashSlot !== i) {
+      this.endFlash();
+      this.flashSave.pos.copy(l.position);
+      this.flashSave.color.copy(l.color);
+      this.flashSave.distance = l.distance;
+      this.flashSlot = i;
+    }
+    const L = SKILL_FX.light;
+    l.position.set(x, Math.max(y, L.height), z);
+    l.color.set(color);
+    l.distance = L.distance;
+    l.intensity = L.intensity;
+    this.flashT = 0;
+    return true;
+  }
+
+  private endFlash(): void {
+    const i = this.flashSlot;
+    if (i < 0) return;
+    const l = this.fireLights[i]!;
+    l.position.copy(this.flashSave.pos);
+    l.color.copy(this.flashSave.color);
+    l.distance = this.flashSave.distance;
+    l.intensity = this.lightBase[i]!;
+    this.flashSlot = -1;
+  }
+
   private applyQualityBudget(): void {
     const p = QUALITY_PRESETS[this.quality];
+    if (this.flashSlot >= p.pointLights) this.endFlash();
     this.fireLights.forEach((l, i) => (l.visible = i < p.pointLights));
     for (const m of this.atmosphere) applyAtmosphereBudget(m, p.particleBudget, p.mistLayers);
     if (this.ground) applySurfaceMaps(this.ground.material as MeshStandardMaterial, p.surfaceMaps);
@@ -195,9 +245,15 @@ export class Arena {
     FIRE_UNIFORMS.uFireTime.value = t;
     ATMO_UNIFORMS.uAtmoTime.value = t;
     const k = this.flicker;
+    if (this.flashSlot >= 0) {
+      this.flashT += dt;
+      const u = this.flashT / SKILL_FX.light.life;
+      if (u >= 1) this.endFlash();
+      else this.fireLights[this.flashSlot]!.intensity = SKILL_FX.light.intensity * (1 - u) * (1 - u);
+    }
     for (let i = 0; i < this.fireLights.length; i++) {
       const b = this.lightBase[i]!;
-      if (b === 0) continue;
+      if (b === 0 || i === this.flashSlot) continue;
       const ph = i * 2.17;
       const w = Math.sin(t * 17 + ph) * 0.6 + Math.sin(t * 31 + ph * 3) * 0.25 + Math.sin(t * 5.3 + ph * 1.7) * 0.15;
       this.fireLights[i]!.intensity = b * (1 + k * w);

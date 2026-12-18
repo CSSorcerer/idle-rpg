@@ -4,21 +4,19 @@
 
 ---
 
-## ▶ Görsel kalite — aşama 3 (sıradaki oturumun tek görevi)
+## ▶ Görsel kalite — aşama 4 (sıradaki oturumun tek görevi)
 
-Aşama 1 (dal `claude/visual-quality-1`, PR #26) + aşama 2 (dal `claude/visual-quality-2`, #26'ya yığılı): kamera/ışık/post-fx/
-zemin/atmosfer + Kül Tacı yeniden yapımı (heykel gövde, boynuz tacı, kor derisi shader'ı) ve boss arenası kompozisyonu. Ayrıntı:
-PROJECT_STATE "Görsel kalite aşama 1/2". Yeni dalı `claude/visual-quality-2` üstüne aç.
+Aşama 1 (`claude/visual-quality-1`, PR #26) + 2 (`claude/visual-quality-2`, PR #27) + 3 (`claude/visual-quality-3`, #27'ye
+yığılı): kamera/ışık/post-fx/zemin/atmosfer, Kül Tacı + boss arenası, yetenek VFX'leri (şerit mesh + ortak enerji shader'ı +
+ışık patlaması). Ayrıntı: PROJECT_STATE "Görsel kalite aşama 1/2/3". Yeni dalı `claude/visual-quality-3` üstüne aç.
 
-**Görev: yetenek VFX'leri.** Yarma = sarı/altın yay biçimli kesik izi (şerit mesh, UV kayan, HDR → bloom), Gölge Darbesi = mor
-iz + darbe halkaları, Kan Emme = kırmızı akış; vuruş kıvılcımı + kısa ışık patlaması (havuzlu, low bütçesi `particleBudget`);
-beyaz-mavi büyü efekti için ortak shader. `vfx/SkillVfx` + `data/presentation`. Update döngüsünde tahsis yok; draw call artışı
-low'da ≤2. Önce/sonra ekran görüntüsü (`?stage=40&debug`, yetenek anında; 412×915), ART_ASSETS'e `geçici-kalite`, low/medium/high
-dc ölçümü.
+**Görev: kahraman/düşman model detayı.** Katmanlı malzemeler (metal kenar aşınması, deri/kumaş ayrımı, ince detay normal —
+dokusuz shader ya da küçük prosedürel doku, `characterDetail` kalitesine bağlı), kahraman zırh siluetini zenginleştir (omuzluk,
+pelerin/etek katmanı, kemer), düşman başına okunurluk (kenar ışığı ayarı). Tris bütçesi TD §4; low'da dc/tris artışı ölçülü.
+Önce/sonra ekran görüntüsü (412×915, `?stage=5` + `?stage=40`, `&anim=Idle&at=0.4`), ART_ASSETS'e `geçici-kalite`, low/medium/high
+dc + tris ölçümü.
 
 ## Görsel kalite — sonraki aşamalar (sırayla)
-- **Aşama 4 — kahraman/düşman model detayı:** katmanlı malzemeler (metal kenar aşınması, deri/kumaş ayrımı, ince detay
-  normal), kahraman zırh siluetini zenginleştir; düşman başına okunurluk (kenar ışığı ayarı). Tris bütçesi TD §4.
 - **Aşama 5 — yeni dekor türleri + anlatı:** ahşap iskele/merdiven/kalaslar, iri yontulmuş kaya blokları (yosun/liken
   katmanlı), mezar taşları, yerde zırhlı savaşçı cesedi; kadraj kenarlarında (portre görünür zemin yarı genişliği
   ±2–3 m, savaş ayak izi testi). Yağmur sıçraması + ıslak zemin dalgacıkları (graveyard).
@@ -37,5 +35,5 @@ dc ölçümü.
 ---
 
 ## Sonraki (özet)
-- Görsel kalite aşama 3–5 (yukarıda). Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).
-- Kullanıcı: aşama 1–2 görsellerini telefonda gör (low'da ≥30 FPS? özellikle `?stage=40` boss arenası); `geçici-kalite` toplu onayına aşama 1–2 kalemlerini ekle.
+- Görsel kalite aşama 4–5 (yukarıda). Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).
+- Kullanıcı: aşama 1–3 görsellerini telefonda gör (low'da ≥30 FPS? özellikle `?stage=40` boss arenası + yetenek anları); `geçici-kalite` toplu onayına aşama 1–3 kalemlerini ekle.

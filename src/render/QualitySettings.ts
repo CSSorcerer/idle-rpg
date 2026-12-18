@@ -23,12 +23,17 @@ export interface QualityPreset {
    * doku örneği tam ekran zeminde en büyük low maliyetiydi (SwiftShader ölçümü); AO renk dokusuna kısmen işli kalır.
    */
   surfaceMaps: boolean;
+  /**
+   * Görsel kalite aşama 2: boss kor derisinde ikinci çatlak oktavı + türev tabanlı kabartı normali (dokusuz ince
+   * yüzey detayı). low'da kapalı (tek oktav kor çatlağı kalır).
+   */
+  characterDetail: boolean;
 }
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
-  low: { pixelRatio: () => 1, shadowMapSize: 0, bloom: false, particleBudget: 0.4, grade: false, pointLights: 0, mistLayers: 0, surfaceMaps: false },
-  medium: { pixelRatio: (dpr) => Math.min(dpr, 1.25), shadowMapSize: 1024, bloom: false, particleBudget: 0.7, grade: true, pointLights: 2, mistLayers: 1, surfaceMaps: true },
-  high: { pixelRatio: (dpr) => Math.min(dpr, 2), shadowMapSize: 2048, bloom: true, particleBudget: 1, grade: true, pointLights: 4, mistLayers: 2, surfaceMaps: true },
+  low: { pixelRatio: () => 1, shadowMapSize: 0, bloom: false, particleBudget: 0.4, grade: false, pointLights: 0, mistLayers: 0, surfaceMaps: false, characterDetail: false },
+  medium: { pixelRatio: (dpr) => Math.min(dpr, 1.25), shadowMapSize: 1024, bloom: false, particleBudget: 0.7, grade: true, pointLights: 2, mistLayers: 1, surfaceMaps: true, characterDetail: true },
+  high: { pixelRatio: (dpr) => Math.min(dpr, 2), shadowMapSize: 2048, bloom: true, particleBudget: 1, grade: true, pointLights: 4, mistLayers: 2, surfaceMaps: true, characterDetail: true },
 };
 
 export const QUALITY_LEVELS: readonly QualityLevel[] = ['low', 'medium', 'high'];

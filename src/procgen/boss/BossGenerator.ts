@@ -1,16 +1,17 @@
 /**
- * Büyük boss üreteci (Görev 13, TD-16). Humanoid iskeletini (19 kemik) iri oranlarla kurar; gövde +
- * zırh humanoid parçalarından, taç/pelerin/kor/satır boss parçalarından gelir → tek SkinnedMesh
- * (body/metal/rune, ≤3 draw call). Seed yok sayılır (boss tektir); önbellek + SkeletonUtils.clone.
+ * Büyük boss üreteci (Görev 13 → Görsel kalite aşama 2, TD-16). Humanoid iskeletini (19 kemik) iri oranlarla
+ * kurar (boss klipleri aynen çalışır); gövde boss'a özgü heykel parçalarından (`parts.ts`) → tek SkinnedMesh
+ * (kor derisi / kemik-boynuz / kor, ≤3 draw call, `bossMaterials.ts`). Seed yok sayılır (boss tektir);
+ * önbellek + SkeletonUtils.clone.
  */
 import { Group, SkinnedMesh, type Object3D } from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { hashSeed, mulberry32 } from '../../core/rng';
 import { setDetail } from '../geom';
 import { assembleSkinned, now, type Part } from '../skinned';
-import { buildArmor, buildBody } from '../humanoid/parts';
 import { boneIndex, buildBones, computeJoints, type BoneName } from '../humanoid/skeleton';
 import { buildBossParts } from './parts';
+import { bossMaterials } from './bossMaterials';
 import type { BossDef } from './types';
 
 export interface BossTemplate {
@@ -30,7 +31,7 @@ export function buildBoss(def: BossDef): BossTemplate {
   setDetail(def.detail);
   let parts: Part<BoneName>[];
   try {
-    parts = [...buildBody(def, p, joints), ...buildArmor(def, p, joints, rng), ...buildBossParts(def, p, joints, rng)];
+    parts = buildBossParts(def, p, joints, rng);
   } finally {
     setDetail(1);
   }
@@ -42,6 +43,8 @@ export function buildBoss(def: BossDef): BossTemplate {
     runeColor: def.palette.rune,
     colorJitter: 0,
     rng,
+    ember: true,
+    material: (slot) => bossMaterials(def)[slot],
   });
   const root = new Group();
   root.name = def.id;

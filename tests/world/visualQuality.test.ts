@@ -3,7 +3,7 @@
  * taş dekor katmanları, kenar ışığı. WebGL gerektirmez (izdüşüm/sayım/veri).
  */
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, BufferAttribute, Color, MeshStandardMaterial, Object3D, PerspectiveCamera, PointLight, Vector3, type Texture } from 'three';
+import { Box3, SkinnedMesh, BoxGeometry, BufferAttribute, Color, MeshStandardMaterial, Object3D, PerspectiveCamera, PointLight, Vector3, type Texture } from 'three';
 import { ARENAS, ARENA_BOSS, ARENA_DUNGEON, ARENA_GRAVEYARD, CAMERA_RIG_DEFAULT, type ArenaDef } from '../../src/data/arenas';
 import { BOSS_ARENA_ZONE, ZONES } from '../../src/data/zones';
 import { COMBAT_VIEW } from '../../src/data/presentation';
@@ -14,12 +14,19 @@ import { FIRE_UNIFORMS } from '../../src/procgen/env/fire';
 import { ATMO_UNIFORMS, applyAtmosphereBudget, createAtmosphere } from '../../src/procgen/env/atmosphere';
 import { applyStoneLayers } from '../../src/procgen/env/stoneLayers';
 import { RIM_UNIFORMS } from '../../src/procgen/materials';
+import { BOSS_ASH_CROWN } from '../../src/data/bosses';
+import { getBossTemplate } from '../../src/procgen/boss/BossGenerator';
+import { createCharacter } from '../../src/procgen/characters';
+import { ENEMIES } from '../../src/data/enemies';
+import { AnimationController } from '../../src/entities/AnimationController';
 
 /** Portre telefon (412×915 CSS px). HUD üstte ~%14, alt menü ~%7 → güvenli NDC y bandı. */
 const ASPECT = 412 / 915;
 const SAFE = { xMax: 0.95, yMin: -0.86, yMax: 0.74 };
-/** Boss Kül Tacı ölçek 1 boyu ≈ 2.35 m (data/bosses: bacak + gövde + baş + taç). */
+/** Bölge boss'ları (humanoid varyantları) ölçek 1 boyu ≈ 2.35 m (kask/taç dahil üst sınır). */
 const BOSS_HEIGHT = 2.35;
+/** Kül Tacı (aşama 2 yeniden yapım): üretilen modelin bağlama pozu tepe noktası (boynuz uçları). */
+const ASH_CROWN_HEIGHT = new Box3().setFromObject(getBossTemplate(BOSS_ASH_CROWN).root).max.y;
 
 function frameCamera(def: ArenaDef): PerspectiveCamera {
   const cam = new PerspectiveCamera(def.camera.fov, ASPECT, 0.1, 80);
@@ -64,24 +71,59 @@ describe('Kamera kadrajı (portre ARPG, aşama 1)', () => {
   });
 
   it('bölge bossları kendi arenasında ve Kül Tacı Boss Arenası\'nda baştan ayağa kadrajda; Kül Tacı kahramanın ≥2.5 katı', () => {
-    const cases: [ArenaDef, { scale: number; back?: number }][] = [
-      ...ZONES.map((z) => [ARENAS[z.arena], z.boss.view] as [ArenaDef, { scale: number; back?: number }]),
-      [ARENA_BOSS, BOSS_ARENA_ZONE.boss.view],
-    ];
-    for (const [def, view] of cases) {
+    type View = { scale: number; back?: number };
+    const cases: [ArenaDef, View, number][] = ZONES.map((z) => [ARENAS[z.arena], z.boss.view, BOSS_HEIGHT] as [ArenaDef, View, number]);
+    expect(ASH_CROWN_HEIGHT).toBeGreaterThan(2.4);
+    for (const [def, view, height] of cases) {
       const cam = frameCamera(def);
       const [x, sz] = def.layout.enemies[0]!;
       const z = sz - (view.back ?? COMBAT_VIEW.boss.backOffset);
-      const top = ndc(cam, x, BOSS_HEIGHT * view.scale, z);
+      const top = ndc(cam, x, height * view.scale, z);
       const foot = ndc(cam, x, 0, z);
       expect(inSafe(top), `${def.id} boss başı ${top.y.toFixed(2)}`).toBe(true);
       expect(inSafe(foot), `${def.id} boss ayağı`).toBe(true);
     }
-    expect((BOSS_HEIGHT * BOSS_ARENA_ZONE.boss.view.scale) / 1.9).toBeGreaterThan(2.5);
+    // Kül Tacı (aşama 2): gerçek Idle pozu (kambur duruş, boynuzlar) CPU skinning ile, CombatView yerleşimiyle
+    // izdüşürülür — boynuz uçları HUD'un altında, ayaklar menünün üstünde.
+    {
+      const cam = frameCamera(ARENA_BOSS);
+      const [x, sz] = ARENA_BOSS.layout.enemies[0]!;
+      const z = sz - BOSS_ARENA_ZONE.boss.view.back!;
+      const inst = createCharacter(ENEMIES.ash_crown);
+      const o = inst.object;
+      o.position.set(x, 0, z);
+      o.scale.setScalar(BOSS_ARENA_ZONE.boss.view.scale);
+      o.rotation.set(0, Math.atan2(ARENA_BOSS.layout.hero[0] - x, ARENA_BOSS.layout.hero[1] - z), 0);
+      const ac = new AnimationController(o, inst.clips);
+      let mesh: SkinnedMesh | null = null;
+      o.traverse((c) => {
+        if ((c as SkinnedMesh).isSkinnedMesh) mesh = c as SkinnedMesh;
+      });
+      const m = mesh! as SkinnedMesh;
+      const p = new Vector3();
+      let top = -Infinity;
+      let bottom = Infinity;
+      for (const at of [0, 0.75, 1.5, 2.25]) {
+        ac.pose('Idle', at);
+        o.updateMatrixWorld(true);
+        m.skeleton.update();
+        const n = m.geometry.getAttribute('position').count;
+        for (let i = 0; i < n; i += 3) {
+          m.getVertexPosition(i, p);
+          p.applyMatrix4(m.matrixWorld).project(cam);
+          top = Math.max(top, p.y);
+          bottom = Math.min(bottom, p.y);
+        }
+      }
+      ac.dispose();
+      expect(top, `Kül Tacı tepe ${top.toFixed(2)}`).toBeLessThanOrEqual(SAFE.yMax);
+      expect(bottom, `Kül Tacı alt ${bottom.toFixed(2)}`).toBeGreaterThanOrEqual(SAFE.yMin);
+    }
+    expect((ASH_CROWN_HEIGHT * BOSS_ARENA_ZONE.boss.view.scale) / 1.9).toBeGreaterThan(2.5);
     // Boss arenada ekranın yarısından fazlasını dikey kaplar (arka plan varlığı).
     const cam = frameCamera(ARENA_BOSS);
     const z = ARENA_BOSS.layout.enemies[0]![1] - BOSS_ARENA_ZONE.boss.view.back!;
-    const span = ndc(cam, 0, BOSS_HEIGHT * BOSS_ARENA_ZONE.boss.view.scale, z).y - ndc(cam, 0, 0, z).y;
+    const span = ndc(cam, 0, ASH_CROWN_HEIGHT * BOSS_ARENA_ZONE.boss.view.scale, z).y - ndc(cam, 0, 0, z).y;
     expect(span / 2).toBeGreaterThan(0.4);
   });
 });

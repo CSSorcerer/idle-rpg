@@ -1,5 +1,6 @@
 /**
- * Atmosfer (Görsel kalite aşama 1): bölgeye göre GPU parçacık alanları (yağmur çizgisi, toz zerresi, kor/kıvılcım)
+ * Atmosfer (Görsel kalite aşama 1): bölgeye göre GPU parçacık alanları (yağmur çizgisi, toz zerresi, kor/kıvılcım;
+ * aşama 5: zeminde yağmur sıçraması `splash` + ıslak zemin dalgacığı `ripple` — periyodik ömür, döngü başına yeni nokta)
  * ve katmanlı yer pusu. Tamamen shader güdümlü: her örneğin sabit tohumu (aSeed) + paylaşılan zaman/odak
  * uniform'ları → konum vertex shader'da hesaplanır (CPU'da örnek başına iş yok, kare başına tahsis yok). Alan,
  * kamera odağını izleyen kutu içinde dünyaya sabit sarmalanır (odak kayınca parçacıklar kaymaz); kutu kenarında
@@ -29,7 +30,7 @@ export const ATMO_UNIFORMS = { uAtmoTime: { value: 0 }, uFocus: { value: new Vec
 /** Kaliteye göre ölçeklenen alan: `userData.capacity` = tam örnek sayısı. */
 export type AtmoMesh = Mesh<InstancedBufferGeometry, ShaderMaterial>;
 
-const KIND_DEFINE = { rain: 'KIND_RAIN', dust: 'KIND_DUST', ember: 'KIND_EMBER' } as const;
+const KIND_DEFINE = { rain: 'KIND_RAIN', dust: 'KIND_DUST', ember: 'KIND_EMBER', splash: 'KIND_SPLASH', ripple: 'KIND_RIPPLE' } as const;
 
 /** Dörtgen köşeleri (x ∈ ±0.5, y ∈ 0..1), örnek başına tohum. */
 function quadGeometry(count: number, seed: number): InstancedBufferGeometry {
@@ -54,11 +55,38 @@ const PARTICLE_VERT = /* glsl */ `
   uniform vec3 uVel;
   uniform float uSize;
   uniform float uStreak;
+  uniform float uRate;
   attribute vec4 aSeed;
   varying vec2 vQ;
   varying float vFade;
   varying float vTw;
   void main() {
+  #if defined(KIND_SPLASH) || defined(KIND_RIPPLE)
+    // Aşama 5 zemin olayı: örnek başına periyodik ömür; her döngüde yeni rastgele nokta (altın oran kayması).
+    float ph = uAtmoTime * uRate * (0.85 + 0.3 * aSeed.z) + aSeed.w;
+    float cyc = floor(ph);
+    float life = fract(ph);
+    vec2 rnd = fract(aSeed.xy + cyc * vec2(0.6180339, 0.4142135));
+    vec3 lo = uFocus + uBoxOffset - 0.5 * uBox;
+    vec3 p = vec3(lo.x + mod(rnd.x * uBox.x - lo.x, uBox.x), uBoxOffset.y, lo.z + mod(rnd.y * uBox.z - lo.z, uBox.z));
+    vec2 e = min(p.xz - lo.xz, lo.xz + uBox.xz - p.xz) / (0.5 * uBox.xz);
+    vFade = smoothstep(0.0, 0.25, min(e.x, e.y));
+    vTw = life;
+    float s = uSize * (0.7 + 0.6 * fract(aSeed.z * 7.0 + cyc * 0.37));
+    #ifdef KIND_RIPPLE
+      // Yatay dörtgen (xz), yarıçap s.
+      vQ = vec2(position.x * 2.0, (position.y - 0.5) * 2.0);
+      vec4 mvPosition = viewMatrix * vec4(p + vec3(vQ.x * s, 0.0, vQ.y * s), 1.0);
+    #else
+      // Kameraya dönük dikey dörtgen, taban zeminde.
+      vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+      mvPosition.xy += vec2(position.x * s * 2.0, position.y * s * 1.6);
+      vQ = vec2(position.x * 2.0, position.y);
+    #endif
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+    return;
+  #else
     float t = uAtmoTime * (0.75 + 0.5 * aSeed.w);
     vec3 lo = uFocus + uBoxOffset - 0.5 * uBox;
     vec3 drift = uVel * t;
@@ -91,6 +119,7 @@ const PARTICLE_VERT = /* glsl */ `
   #endif
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
+  #endif
   }`;
 
 const PARTICLE_FRAG = /* glsl */ `
@@ -101,7 +130,27 @@ const PARTICLE_FRAG = /* glsl */ `
   varying float vFade;
   varying float vTw;
   void main() {
-  #ifdef KIND_RAIN
+  #if defined(KIND_RIPPLE)
+    // Genişleyen ince halka + içte ikinci zayıf halka; ömür boyunca söner (vTw = ömür 0..1).
+    float r = length(vQ);
+    float l = vTw;
+    float w = 0.06 + 0.05 * l;
+    float ring = exp(-pow((r - l) / w, 2.0)) + 0.45 * exp(-pow((r - l * 0.55) / w, 2.0));
+    float a = ring * (1.0 - l) * (1.0 - l) * step(r, 1.0);
+  #elif defined(KIND_SPLASH)
+    // Kısa ömürlü taç: tabanda çakma + parabolik yükselen 4 damla (ömrün ilk %45'i).
+    float l = vTw / 0.45;
+    float a = 0.0;
+    if (l < 1.0) {
+      a = pow(1.0 - l, 3.0) * max(0.0, 1.0 - length(vec2(vQ.x * 1.2, vQ.y * 6.0)));
+      for (int k = 0; k < 4; k++) {
+        float fk = float(k);
+        vec2 dp = vec2((fk - 1.5) * 0.42 * l, (0.55 + 0.25 * mod(fk * 1.7, 1.0)) * 4.0 * l * (1.0 - l));
+        vec2 d = (vQ - dp) * vec2(1.0, 0.75);
+        a += smoothstep(0.022, 0.0, dot(d, d)) * (1.0 - l * 0.6);
+      }
+    }
+  #elif defined(KIND_RAIN)
     float a = (1.0 - abs(vQ.x)) * smoothstep(0.0, 0.3, vQ.y) * (1.0 - vQ.y * 0.6);
   #else
     float r = dot(vQ, vQ);
@@ -134,6 +183,7 @@ export function createParticleField(def: AtmoParticleDef, seed: number): AtmoMes
         uVel: { value: new Vector3(...def.velocity) },
         uSize: { value: def.size },
         uStreak: { value: def.streak ?? 0 },
+        uRate: { value: def.rate ?? 1 },
         uColor: { value: new Color(def.color).multiplyScalar(def.intensity) },
       },
     ]),

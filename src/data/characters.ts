@@ -88,6 +88,40 @@ export const ENEMY_GRAVE_SOLDIER: HumanoidDef = {
   },
 };
 
+/**
+ * Görsel kalite aşama 5: yerde yatan zırhlı savaşçı cesedi (dekor, `procgen/env/corpse` ölüm pozunda statik
+ * geometriye pişirir). Kahramandan ayrı: paslı/soluk metal, solgun ten, soluk mavi-gri kumaş, kalkan + kılıç.
+ * Savaşa girmez (HUMANOID_DEFS dışında).
+ */
+export const FALLEN_KNIGHT: HumanoidDef = {
+  id: 'fallen_knight',
+  head: 'human',
+  detail: 1,
+  variance: 0,
+  proportions: { ...HERO_KNIGHT.proportions, bulk: 1 },
+  palette: {
+    skin: 0x7c6c62,
+    cloth: 0x2e3440,
+    leather: 0x2c2119,
+    metal: 0x55524e,
+    trim: 0x6a5634,
+    rune: 0x140806,
+  },
+  armor: {
+    helmet: 'great',
+    pauldrons: { size: 1.1, spikes: 0, rim: true },
+    chest: true,
+    belt: true,
+    tassets: true,
+    gauntlets: true,
+    boots: true,
+    weapon: 'sword',
+    shield: true,
+    cape: { length: 0.7, width: 0.8, tatter: 0.9 },
+    gorget: true,
+  },
+};
+
 /** İskelet savaşçı: kemik gövde, ince uzuvlar; seed'e göre silah/kask/kalkan/peştamal rengi. */
 export const ENEMY_SKELETON_WARRIOR: HumanoidDef = {
   id: 'skeleton_warrior',

@@ -33,8 +33,11 @@ export interface ZoneBossDef {
   hpMult: number;
   atkMult: number;
   defMult: number;
-  /** Görünüm: ölçek ve malzeme rengi çarpanı (sRGB hex; 0xffffff = değişmez). Yalnızca render okur. */
-  view: { scale: number; tint: number };
+  /**
+   * Görünüm: ölçek ve malzeme rengi çarpanı (sRGB hex; 0xffffff = değişmez), isteğe bağlı `back` = yuvadan geride
+   * durma mesafesi (m; yoksa `COMBAT_VIEW.boss.backOffset`). Yalnızca render okur.
+   */
+  view: { scale: number; tint: number; back?: number };
   /** Fazlar (HP eşiği azalan sırada). Boşsa tek fazlı. */
   phases: readonly BossPhaseDef[];
 }
@@ -132,7 +135,7 @@ export const BOSS_ARENA_ZONE: ZoneDef = {
     hpMult: 9,
     atkMult: 1.5,
     defMult: 1.3,
-    view: { scale: 1.3, tint: 0xffffff },
+    view: { scale: 2.6, tint: 0xffffff, back: 2.6 },
     phases: [
       { at: 0.7, atk: 1.2, speed: 1.1, def: 1, roarMs: 1400, heavy: { every: 3, mult: 1.8, windupMs: 950 } },
       { at: 0.35, atk: 1.4, speed: 1.3, def: 0.85, roarMs: 1400, heavy: { every: 2, mult: 2, windupMs: 950 } },

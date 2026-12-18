@@ -23,8 +23,12 @@ const outDir = process.argv[3] ?? '.';
   const read = () =>
     page.evaluate(() => {
       const r = window.__game.renderer.three;
-      // Görev 15: post-fx composer (yalnız high) ve blob gölge (yalnız low).
-      return { pr: r.getPixelRatio(), shadow: r.shadowMap.enabled, calls: r.info.render.calls, fx: !!window.__game.renderer.postFx, blobs: window.__game.view.blobs.count };
+      // Görev 15 + görsel kalite aşama 1: post-fx (medium derecelendirme, high bloom), blob gölge (yalnız low),
+      // CSS vinyet (yalnız low), ateş nokta ışıkları (low 0), atmosfer örnek sayısı (kalite bütçesi).
+      const g = window.__game;
+      const vig = document.getElementById('vignette');
+      const atmo = g.arena.atmosphere.reduce((s, m) => s + (m.visible ? m.geometry.instanceCount : 0), 0);
+      return { pr: r.getPixelRatio(), shadow: r.shadowMap.enabled, calls: r.info.render.calls, fx: !!g.renderer.postFx, mode: g.renderer.post.mode, blobs: g.view.blobs.count, vig: vig ? getComputedStyle(vig).display : 'none', lights: g.arena.activeFireLights, atmo };
     });
   const results = {};
   for (const q of ['low', 'medium', 'high']) {
@@ -33,8 +37,9 @@ const outDir = process.argv[3] ?? '.';
     results[q] = await read();
   }
   await page.screenshot({ path: `${outDir}/smoke-high.png` });
-  // Post-fx (high) SwiftShader'da kareyi çok yavaşlatır → UI adımları medium'da sürer.
-  await page.click('button[data-quality="medium"]');
+  // Post-fx SwiftShader'da kareyi çok yavaşlatır (aşama 1'den beri medium'da da derecelendirme geçişi var)
+  // → UI adımları low'da sürer (composer yok).
+  await page.click('button[data-quality="low"]');
   await page.waitForTimeout(300);
 
   // Savaş sunumu (Görev 5): sim olayları görünüme ulaşıyor mu?
@@ -700,8 +705,19 @@ const outDir = process.argv[3] ?? '.';
     results.high.pr === 2 &&
     results.medium.pr === 1.25 &&
     results.high.fx === true &&
-    results.medium.fx === false &&
+    results.high.mode === 'bloom' &&
+    results.medium.fx === true &&
+    results.medium.mode === 'grade' &&
     results.low.fx === false &&
+    results.low.vig === 'block' &&
+    results.medium.vig === 'none' &&
+    results.high.vig === 'none' &&
+    results.low.lights === 0 &&
+    results.medium.lights === 2 &&
+    results.high.lights === 4 &&
+    results.low.atmo > 0 &&
+    results.low.atmo < results.medium.atmo &&
+    results.medium.atmo < results.high.atmo &&
     results.low.blobs > 0 &&
     results.medium.blobs === 0 &&
     results.high.blobs === 0 &&

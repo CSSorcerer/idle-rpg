@@ -17,6 +17,7 @@ import type { GameEvents } from '../core/events';
 import { HERO_UID } from '../sim/events';
 import { createCharacter } from '../procgen/characters';
 import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
+import { cloneCharacterMaterial } from '../procgen/materials';
 import { AnimationController } from '../entities/AnimationController';
 import { DamageNumbers } from '../vfx/DamageNumbers';
 import { SkillVfx } from '../vfx/SkillVfx';
@@ -172,7 +173,7 @@ export class CombatView {
     setPhaseGlow(v, 0);
     const slots = this.def.layout.enemies;
     const [x, sz] = slots[slot % slots.length]!;
-    const z = boss ? sz - COMBAT_VIEW.boss.backOffset : sz;
+    const z = boss ? sz - (this.boss.view.back ?? COMBAT_VIEW.boss.backOffset) : sz;
     const o = v.object;
     o.position.set(x, -COMBAT_VIEW.spawnDepth, z);
     o.scale.setScalar(v.scale);
@@ -481,10 +482,10 @@ function ownMaterials(root: Object3D): Material[] {
     const m = o as Mesh;
     if (!m.isMesh) return;
     if (Array.isArray(m.material)) {
-      m.material = m.material.map((x) => x.clone());
+      m.material = m.material.map((x) => cloneCharacterMaterial(x));
       out.push(...m.material);
     } else {
-      m.material = m.material.clone();
+      m.material = cloneCharacterMaterial(m.material);
       out.push(m.material);
     }
   });

@@ -161,7 +161,11 @@ describe('CombatView olay → görünüm', () => {
     const v = view.byUid.get(7)!;
     expect(v.boss).toBe(true);
     expect(v.object.scale.x).toBeCloseTo(BOSS_ARENA_ZONE.boss.view.scale);
+    // Aşama 1: dev boss kendi `view.back` mesafesi kadar yuvasının gerisinde (kahramanla iç içe geçmez).
+    expect(v.object.position.z).toBeCloseTo(ARENA_GRAVEYARD.layout.enemies[0]![1] - BOSS_ARENA_ZONE.boss.view.back!);
     expect(v.numberHeight).toBe(COMBAT_VIEW.numberHeight.boss);
+    // Kenar ışığı enjeksiyonu görünüme özel klon malzemelerde de var (okunabilirlik).
+    expect(v.mats.some((m) => m.userData['rim'] === true && m.customProgramCacheKey() === 'charRim')).toBe(true);
     expect(v.anim.has('Attack2') && v.anim.has('PhaseChange')).toBe(true);
     expect(v.runes.length).toBeGreaterThan(0);
     step(view, COMBAT_VIEW.spawnDuration + 0.1);

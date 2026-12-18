@@ -17,6 +17,10 @@ function outsideBattle(def: ArenaDef, x: number, z: number, margin = 0): boolean
 }
 /** Konumu savaş dışında olması gerekmeyen katmanlar: ritüel çember (savaşın altında, zemin çıkartması). */
 const FLOOR_DECALS = new Set(['ritual']);
+/** Kül Köyü dekor türleri (aşama 5: blok, ceset, mezar taşı, kalas, iskele). */
+const GRAVEYARD_PROPS = ['blocks', 'braziers', 'corpses', 'fireFlames', 'gravestones', 'lightPools', 'pillars', 'planks', 'rocks', 'scaffolds'];
+/** Malzeme dizisi (ceset) dahil tüm malzemeler. */
+const matsOf = (m: { material: unknown }) => (Array.isArray(m.material) ? m.material : [m.material]) as MeshStandardMaterial[];
 
 describe('Arena', () => {
   const arena = new Arena(ARENA_GRAVEYARD);
@@ -49,7 +53,7 @@ describe('Arena', () => {
   it('dekor instanced (tür başına tek mesh) ve savaş alanının dışında', () => {
     const m = new Matrix4();
     const p = new Vector3();
-    expect(arena.props.map((m) => m.name).sort()).toEqual(['braziers', 'fireFlames', 'lightPools', 'pillars', 'rocks']);
+    expect(arena.props.map((m) => m.name).sort()).toEqual(GRAVEYARD_PROPS);
     for (const im of arena.props) {
       expect(im).toBeInstanceOf(InstancedMesh);
       expect(im.count).toBeGreaterThan(0);
@@ -83,7 +87,7 @@ describe('Arena geçişi (Görev 11)', () => {
     const disposed = new Set<unknown>();
     const watch = (o: { addEventListener(t: 'dispose', f: () => void): void }) => o.addEventListener('dispose', () => disposed.add(o));
     const gmat = arena.ground.material as MeshStandardMaterial;
-    const old = [arena.ground.geometry, gmat, gmat.map!, gmat.normalMap!, ...arena.props.flatMap((m) => [m.geometry, m.material as MeshStandardMaterial])];
+    const old = [arena.ground.geometry, gmat, gmat.map!, gmat.normalMap!, ...arena.props.flatMap((m) => [...(m.userData['sharedGeometry'] ? [] : [m.geometry]), ...matsOf(m)])];
     old.forEach(watch);
     const oldGround = arena.ground;
     const sun = arena.sun;
@@ -100,7 +104,7 @@ describe('Arena geçişi (Görev 11)', () => {
     expect((arena.scene.fog as Fog).color.getHex()).toBe(ARENA_DARK_FOREST.background);
     expect((arena.scene.fog as Fog).far).toBe(ARENA_DARK_FOREST.fog.far);
     expect(sun.color.getHex()).toBe(ARENA_DARK_FOREST.sun.color);
-    expect(arena.props.map((m) => m.name).sort()).toEqual(['fireFlames', 'lightPools', 'rocks', 'roots', 'torches', 'trees']);
+    expect(arena.props.map((m) => m.name).sort()).toEqual(['blocks', 'corpses', 'fireFlames', 'gravestones', 'lightPools', 'rocks', 'roots', 'torches', 'trees']);
     const nmat = arena.ground.material as MeshStandardMaterial;
     expect((nmat.map!.image as { width: number }).width).toBeLessThanOrEqual(512);
     expect(nmat.map).not.toBe(gmat.map);
@@ -108,12 +112,12 @@ describe('Arena geçişi (Görev 11)', () => {
     expect(arena.load(ARENA_DARK_FOREST)).toBe(false);
     // Geri dönüş çalışır.
     expect(arena.load(ARENA_GRAVEYARD)).toBe(true);
-    expect(arena.props.map((m) => m.name).sort()).toEqual(['braziers', 'fireFlames', 'lightPools', 'pillars', 'rocks']);
+    expect(arena.props.map((m) => m.name).sort()).toEqual(GRAVEYARD_PROPS);
     let envChildren = 0;
     arena.envRoot.traverse(() => envChildren++);
-    // kök + zemin + 5 dekor + atmosfer (yağmur, toz, pus)
-    expect(envChildren).toBe(1 + 1 + 5 + 3);
-    expect(arena.atmosphere.map((a) => a.name)).toEqual(['atmo_rain', 'atmo_dust', 'atmo_mist']);
+    // kök + zemin + dekor + atmosfer (yağmur, dalgacık, sıçrama, toz, pus)
+    expect(envChildren).toBe(1 + 1 + GRAVEYARD_PROPS.length + 5);
+    expect(arena.atmosphere.map((a) => a.name)).toEqual(['atmo_rain', 'atmo_ripple', 'atmo_splash', 'atmo_dust', 'atmo_mist']);
     arena.dispose();
   });
 
@@ -128,6 +132,7 @@ describe('Arena geçişi (Görev 11)', () => {
         p.setFromMatrixPosition(m);
         expect(outsideBattle(ARENA_DARK_FOREST, p.x, p.z)).toBe(true);
       }
+      if (im.name === 'corpses') continue; // ceset bütçesi ayrı (tests/world/narrative.test.ts)
       const tris = im.geometry.attributes.position!.count / 3;
       expect(tris).toBeLessThan(1500);
     }
@@ -144,13 +149,13 @@ describe('Arena geçişi (Görev 11)', () => {
 });
 
 describe('Zindan arenası (Görev 12)', () => {
-  const names = ['arches', 'braziers', 'candles', 'chains', 'fireFlames', 'flames', 'lightPools', 'rocks', 'torches', 'walls'];
+  const names = ['arches', 'blocks', 'braziers', 'candles', 'chains', 'corpses', 'fireFlames', 'flames', 'lightPools', 'planks', 'rocks', 'scaffolds', 'torches', 'walls'];
 
   it('orman → zindan: eski dekor dispose, zindan dekoru kurulur, geri dönüşte duvar dokusu GPU kopyası bırakılır', () => {
     const arena = new Arena(ARENA_DARK_FOREST);
     const disposed = new Set<unknown>();
     const watch = (o: { addEventListener(t: 'dispose', f: () => void): void }) => o.addEventListener('dispose', () => disposed.add(o));
-    const old = arena.props.flatMap((m) => [m.geometry, m.material as MeshStandardMaterial]);
+    const old = arena.props.flatMap((m) => [...(m.userData['sharedGeometry'] ? [] : [m.geometry]), ...matsOf(m)]);
     old.forEach(watch);
     expect(arena.load(ARENA_DUNGEON)).toBe(true);
     for (const o of old) expect(disposed.has(o)).toBe(true);
@@ -183,6 +188,7 @@ describe('Zindan arenası (Görev 12)', () => {
         p.setFromMatrixPosition(m);
         expect(outsideBattle(ARENA_DUNGEON, p.x, p.z, 0.4)).toBe(true);
       }
+      if (im.name === 'corpses') continue; // ceset bütçesi ayrı (tests/world/narrative.test.ts)
       const tris = im.geometry.attributes.position!.count / 3;
       expect(tris).toBeLessThan(1500);
     }
@@ -223,8 +229,10 @@ describe('Boss Arenası (Görev 13)', () => {
     const arena = new Arena(ARENA_DUNGEON);
     arena.load(ARENA_BOSS);
     expect(arena.props.map((m) => m.name).sort()).toEqual([
+      'blocks',
       'braziers',
       'candles',
+      'corpses',
       'fireFlames',
       'flames',
       'lightPools',
@@ -251,6 +259,7 @@ describe('Boss Arenası (Görev 13)', () => {
         expect(outsideBattle(ARENA_BOSS, p.x, p.z)).toBe(true);
       }
       const g = im.geometry;
+      if (im.name === 'corpses') continue; // ceset bütçesi ayrı (tests/world/narrative.test.ts)
       const tris = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
       expect(tris).toBeLessThan(2500);
     }

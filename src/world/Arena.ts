@@ -235,7 +235,7 @@ export class Arena {
     this.fireLights.forEach((l, i) => (l.visible = i < p.pointLights));
     for (const m of this.atmosphere) applyAtmosphereBudget(m, p.particleBudget, p.mistLayers);
     if (this.ground) applySurfaceMaps(this.ground.material as MeshStandardMaterial, p.surfaceMaps);
-    for (const m of this.props) applySurfaceMaps(m.material as MeshStandardMaterial, p.surfaceMaps);
+    for (const m of this.props) if (!Array.isArray(m.material)) applySurfaceMaps(m.material as MeshStandardMaterial, p.surfaceMaps);
   }
 
   /** Alev/ışık titreşimi (paylaşılan shader zamanı + nokta ışığı şiddeti). Tahsissiz. */
@@ -330,13 +330,15 @@ export class Arena {
     mat.dispose();
     this.ground.geometry.dispose();
     for (const m of this.props) {
-      m.geometry.dispose();
-      const pm = m.material as MeshStandardMaterial;
-      // Dekor dokuları (zindan duvarı) da zemin önbelleğinden: yalnızca GPU kopyası bırakılır.
-      pm.map?.dispose();
-      pm.normalMap?.dispose();
-      (pm.userData['orm'] as Texture | undefined)?.dispose();
-      pm.dispose();
+      // Aşama 5 ceset: pişirilmiş geometri önbellekte paylaşılır (arenalar arası); malzemeleri klon → dispose.
+      if (!m.userData['sharedGeometry']) m.geometry.dispose();
+      for (const pm of (Array.isArray(m.material) ? m.material : [m.material]) as MeshStandardMaterial[]) {
+        // Dekor dokuları (zindan duvarı) da zemin önbelleğinden: yalnızca GPU kopyası bırakılır.
+        pm.map?.dispose();
+        pm.normalMap?.dispose();
+        (pm.userData['orm'] as Texture | undefined)?.dispose();
+        pm.dispose();
+      }
       m.dispose();
     }
     for (const a of this.atmosphere) {

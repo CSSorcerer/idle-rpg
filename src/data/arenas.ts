@@ -1,5 +1,20 @@
 /** Arena (ortam) tanımları. Renkler sRGB hex, mesafeler metre, açılar derece. */
 import type { ArenaId } from './zones';
+import type { HumanoidDef } from '../procgen/humanoid/types';
+import { FALLEN_KNIGHT } from './characters';
+
+/**
+ * Görsel kalite aşama 5 dekor yerleşimi: dünya x/z, y ekseni dönüşü `yaw` (derece), ölçek (sayı ya da [x, y, z]),
+ * öne/yana eğim `tilt` (derece, yerel X ekseni), `y` taban yüksekliği (istif / gömülme).
+ */
+export interface DecorSpot {
+  x: number;
+  z: number;
+  yaw: number;
+  y?: number;
+  scale?: number | readonly [number, number, number];
+  tilt?: number;
+}
 
 /** Taş dekor katmanı (aşama 1): liken/yosun rengi (sRGB hex) ve kapsamı (0..1, yukarı bakan yüzler), tabanda koyulaşma (0..1). */
 export interface StoneLayerDef {
@@ -128,6 +143,18 @@ export interface ArenaDef {
     monoliths?: { count: number; ring: number; arcDeg: number; height: number; width: number; color: number; rune: number; runeIntensity: number };
     /** Zemindeki ritüel çember (emissive çıkartma, savaş alanının altında): merkez z, yarıçap. */
     ritual?: { z: number; radius: number; color: number; intensity: number };
+    /**
+     * Görsel kalite aşama 5 — anlatı dekoru (kadraj kenarlarında; tür başına tek InstancedMesh):
+     * mezar taşları (kemerli levha + kabartma haç + kaide), iri yontulmuş kaya blokları (pahlı, kırık kenarlı; yüzde
+     * koyu sarı liken + yeşil yosun, yanlardan aşağı sızan yosun izleri), ahşap iskele (direkler, kalas döşeme,
+     * çapraz destek, korkuluk, dayalı merdiven, demir bağlantılar), yerde kalas yığınları, düşmüş zırhlı savaşçı
+     * cesedi (humanoid ölüm pozunda statik geometriye pişirilir; `characterSurface` malzemesi).
+     */
+    gravestones?: { color: number; moss?: number; spots: readonly DecorSpot[] };
+    blocks?: { color: number; moss: number; lichen: number; amount: number; spots: readonly DecorSpot[] };
+    scaffolds?: { color: number; iron: number; spots: readonly DecorSpot[] };
+    planks?: { color: number; spots: readonly DecorSpot[] };
+    corpses?: { def: HumanoidDef; rim: { tint: number; scale: number }; spots: readonly DecorSpot[] };
     /** Gökteki ay diski + hale (sisten etkilenmez): konum, yarıçap. */
     moon?: { x: number; y: number; z: number; radius: number; color: number; intensity: number };
   };
@@ -185,12 +212,17 @@ export interface FireDef {
  * (medium/low `particleBudget` ile azalır). `intensity` doğrusal renk çarpanı (toplamsal).
  */
 export interface AtmoParticleDef {
-  kind: 'rain' | 'dust' | 'ember';
+  kind: 'rain' | 'dust' | 'ember' | 'splash' | 'ripple';
   count: number;
   color: number;
   intensity: number;
   size: number;
   streak?: number;
+  /**
+   * Aşama 5 zemin olayları (`splash` yağmur sıçraması, `ripple` ıslak zemin dalgacığı): örnek başına saniyede olay
+   * sayısı (her döngüde yeni rastgele nokta). Konum kutusu yalnız x/z; y = `offset[1]` (zemin üstü).
+   */
+  rate?: number;
   velocity: readonly [number, number, number];
   box: readonly [number, number, number];
   offset: readonly [number, number, number];
@@ -355,11 +387,50 @@ export const ARENA_GRAVEYARD: ArenaDef = {
         { kind: 'brazier', x: 1.8, z: 3.9 },
       ],
     },
+    // Aşama 5 anlatı dekoru: kadraj kenarları (alt köşeler, yanlar, üst kenar); savaş ayak izi dışında.
+    gravestones: {
+      color: 0x75767a,
+      spots: [
+        { x: -2.45, z: -2.7, yaw: 18, tilt: -6 },
+        { x: 2.75, z: -2.75, yaw: -22, tilt: 9, scale: 1.1 },
+        { x: 0.3, z: -5.45, yaw: 6, tilt: 4, scale: 1.1 },
+        { x: 1.3, z: -5.95, yaw: -12, tilt: -11, scale: 0.9 },
+        { x: -2.65, z: 0.35, yaw: 40, tilt: 7, scale: 0.95 },
+        { x: 2.55, z: 1.05, yaw: -48, tilt: -5 },
+      ],
+    },
+    blocks: {
+      color: 0x5c5a56,
+      moss: 0x3c4422,
+      lichen: 0x8c7a32,
+      amount: 0.6,
+      spots: [
+        { x: 2.6, z: -6.55, yaw: 12, scale: [1.6, 1.0, 1.1] },
+        { x: 2.4, z: -6.65, y: 1.0, yaw: 31, scale: [0.95, 0.62, 0.85] },
+        { x: -2.9, z: -4.1, yaw: -20, scale: [1.2, 0.85, 1.0] },
+        { x: -2.4, z: 1.6, yaw: 35, tilt: 8, scale: [1.0, 0.55, 0.8] },
+      ],
+    },
+    scaffolds: {
+      color: 0x4a3a2a,
+      iron: 0x2a2826,
+      spots: [{ x: -1.15, z: -6.35, yaw: 10 }],
+    },
+    planks: {
+      color: 0x5c4834,
+      spots: [
+        { x: 1.15, z: -4.35, yaw: 25 },
+        { x: -2.3, z: 3.95, yaw: -60, scale: 0.9 },
+      ],
+    },
+    corpses: { def: FALLEN_KNIGHT, rim: { tint: 0x8ea0c0, scale: 0.8 }, spots: [{ x: 1.95, z: 2.7, yaw: 90 }] },
   },
-  // Yağmur + soğuk yer pusu (maden/mezarlık hissi).
+  // Yağmur + soğuk yer pusu (maden/mezarlık hissi); aşama 5: zeminde sıçrama + ıslak zemin dalgacıkları.
   atmosphere: {
     particles: [
       { kind: 'rain', count: 700, color: 0xaebcd4, intensity: 0.32, size: 0.012, streak: 0.55, velocity: [1.4, -13, 0.8], box: [9, 9, 18], offset: [0, 4.5, -3] },
+      { kind: 'ripple', count: 160, color: 0xb4c4e0, intensity: 0.32, size: 0.16, rate: 0.9, velocity: [0, 0, 0], box: [8, 0, 15], offset: [0, 0.015, -2] },
+      { kind: 'splash', count: 140, color: 0xc4d0e6, intensity: 0.45, size: 0.06, rate: 1.4, velocity: [0, 0, 0], box: [8, 0, 15], offset: [0, 0.01, -2] },
       { kind: 'dust', count: 60, color: 0xb0bcd0, intensity: 0.25, size: 0.05, velocity: [0.25, -0.1, 0.1], box: [8, 3, 14], offset: [0, 1.5, -2.5] },
     ],
     mist: { color: 0x5a6478, opacity: 0.22, layers: 2, height: 0.25, step: 0.55, size: 34, scale: 0.22, speed: 0.35 },
@@ -453,6 +524,27 @@ export const ARENA_DARK_FOREST: ArenaDef = {
         { kind: 'torch', x: 1.75, z: 3.8 },
       ],
     },
+    // Aşama 5: orman kenarında eski mezarlar, yosunlu yontma bloklar, düşmüş savaşçı.
+    gravestones: {
+      color: 0x6a6c66,
+      moss: 0x34401e,
+      spots: [
+        { x: 1.15, z: -5.6, yaw: -10, tilt: -14 },
+        { x: 2.65, z: -2.7, yaw: -30, tilt: 10, scale: 0.9 },
+        { x: -2.6, z: -2.9, yaw: 25, tilt: -8 },
+      ],
+    },
+    blocks: {
+      color: 0x585a50,
+      moss: 0x34441c,
+      lichen: 0x7c7430,
+      amount: 0.8,
+      spots: [
+        { x: 2.55, z: 0.3, yaw: 22, tilt: 6, scale: [1.1, 0.7, 0.9] },
+        { x: -0.6, z: -6.1, yaw: -8, scale: [1.4, 0.9, 1.0] },
+      ],
+    },
+    corpses: { def: FALLEN_KNIGHT, rim: { tint: 0x8ea0c0, scale: 0.7 }, spots: [{ x: -2.15, z: 1.0, yaw: 20 }] },
   },
   // Süzülen yeşilimsi sporlar + koyu yeşil-mavi yer pusu.
   atmosphere: {
@@ -592,6 +684,21 @@ export const ARENA_DUNGEON: ArenaDef = {
         { kind: 'brazier', x: 1.8, z: 3.9 },
       ],
     },
+    // Aşama 5 (maden/kazı hissi): sol duvara dayalı ahşap iskele, iri yontma bloklar, kalas yığını, düşmüş savaşçı.
+    scaffolds: { color: 0x54402c, iron: 0x2a2826, spots: [{ x: -1.95, z: -7.0, yaw: 90 }] },
+    blocks: {
+      color: 0x5e5852,
+      moss: 0x3a3e22,
+      lichen: 0x8a7a34,
+      amount: 0.45,
+      spots: [
+        { x: -2.5, z: 0.9, yaw: 15, scale: [1.2, 0.8, 1.0] },
+        { x: -2.45, z: -1.9, yaw: -12, scale: [0.9, 0.6, 0.8] },
+        { x: -2.5, z: -1.85, y: 0.6, yaw: 20, tilt: 6, scale: [0.6, 0.4, 0.55] },
+      ],
+    },
+    planks: { color: 0x5c4834, spots: [{ x: 2.2, z: -2.95, yaw: 70 }] },
+    corpses: { def: FALLEN_KNIGHT, rim: { tint: 0x8ea0c0, scale: 0.8 }, spots: [{ x: 2.0, z: 1.45, yaw: 170 }] },
   },
   // Işık huzmesinde toz + mangallardan kıvılcım + alçak pus.
   atmosphere: {
@@ -708,6 +815,18 @@ export const ARENA_BOSS: ArenaDef = {
         { kind: 'brazier', x: 1.95, z: 2.6, power: 0.7 },
       ],
     },
+    // Aşama 5: ritüel alanının kenarında devrik yontma bloklar + Kül Tacı'na yenilmiş bir savaşçı.
+    blocks: {
+      color: 0x4e4648,
+      moss: 0x2e2a22,
+      lichen: 0x5a3a26,
+      amount: 0.35,
+      spots: [
+        { x: -1.9, z: -5.5, yaw: 28, tilt: 9, scale: [1.2, 0.75, 0.95] },
+        { x: 2.8, z: -0.75, yaw: -16, scale: [1.0, 0.65, 0.85] },
+      ],
+    },
+    corpses: { def: FALLEN_KNIGHT, rim: { tint: 0x9aa8d0, scale: 0.9 }, spots: [{ x: -2.3, z: 0.65, yaw: 15 }] },
   },
   // Yükselen kor ve kıvılcımlar + kül tozu + soğuk mavi yer pusu.
   atmosphere: {

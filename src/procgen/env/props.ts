@@ -25,6 +25,7 @@ import { archGeometry, candleGeometry, chainGeometry, flameGeometry, wallGeometr
 import { createGroundTextures } from '../textures/groundTexture';
 import { monolithGeometry, monolithRuneGeometry, moonGeometry, ritualCircleGeometry } from './ritual';
 import { applyStoneLayers } from './stoneLayers';
+import { createNarrativeProps } from './narrative';
 import { addFireFlicker, BRAZIER_TOP, brazierGeometry, createFlameMaterial, createPoolMaterial, flameBillboardGeometry, poolGeometry, TORCH_TOP, torchGeometry } from './fire';
 
 /** Gürültüyle ezilmiş, alt yüzü düzleştirilmiş kaya (birim boy ~1 m). */
@@ -182,6 +183,7 @@ export function createArenaProps(def: ArenaDef): ArenaProps {
   out.push(...createDungeonProps(def, pools));
   out.push(...createRitualProps(def));
   out.push(...createFireProps(def, pools));
+  out.push(...createNarrativeProps(def));
   if (pools.length) out.push(createPools(pools));
   return out;
 }

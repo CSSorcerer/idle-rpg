@@ -146,8 +146,9 @@ const BUMP = /* glsl */ `
 export function injectSurface(shader: { uniforms: Record<string, { value: unknown }>; vertexShader: string; fragmentShader: string }): void {
   shader.uniforms['uCharDetail'] = CHAR_SURFACE_UNIFORMS.uCharDetail;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec2 surf;\nvarying vec2 vSurf;\nvarying vec3 vRest;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSurf = surf;\n  vRest = position;');
+    .replace('#include <common>', '#include <common>\nattribute vec2 surf;\nvarying vec2 vSurf;\nvarying vec3 vRest;\n#ifdef CHAR_REST_ATTR\nattribute vec3 rest;\n#endif')
+    // Aşama 5: pozu pişirilmiş statik geometri (ceset) desen/kir için bağlama pozu konumunu ayrı öznitelikte taşır.
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSurf = surf;\n#ifdef CHAR_REST_ATTR\n  vRest = rest;\n#else\n  vRest = position;\n#endif');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>\n${COMMON}`)
     .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)

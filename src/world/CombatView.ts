@@ -11,7 +11,7 @@ import { Color, Group, Material, Mesh, MeshStandardMaterial, type Object3D } fro
 import type { ArenaDef } from '../data/arenas';
 import { HERO_KNIGHT } from '../data/characters';
 import { ENEMIES, type EnemyId } from '../data/enemies';
-import { BLOB_SHADOW, COMBAT_VIEW } from '../data/presentation';
+import { BLOB_SHADOW, COMBAT_VIEW, SKILL_FX } from '../data/presentation';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
 import { HERO_UID } from '../sim/events';
@@ -89,6 +89,8 @@ export class CombatView {
   private readonly heroNumberHeight: number;
   /** Mevcut bölgenin boss görünümü (ölçek + renk çarpanı, Görev 11). `zone:enter` ile güncellenir. */
   private boss: ZoneBossDef = ZONES[0]!.boss;
+  private time = 0;
+  private lastFlash = -1e9;
 
   constructor(
     private readonly def: ArenaDef,
@@ -116,6 +118,7 @@ export class CombatView {
       },
     });
     this.root.add(this.hero, this.numbers.mesh, this.vfx.points, this.rarity.root, this.blobs.mesh);
+    if (this.vfx.ribbonMesh) this.root.add(this.vfx.ribbonMesh);
     this.setQuality(opts.quality ?? 'medium');
     if (opts.freeze) this.freezePose(this.heroAnim);
 
@@ -147,6 +150,7 @@ export class CombatView {
   /** Kalite (Görev 15): gerçek gölge yoksa blob gölge; aşama 2: boss yüzey detayı. */
   setQuality(level: QualityLevel): void {
     this.blobs.enabled = QUALITY_PRESETS[level].shadowMapSize === 0;
+    this.vfx.setQuality(level);
     setBossSurfaceDetail(QUALITY_PRESETS[level].characterDetail);
   }
 
@@ -259,6 +263,10 @@ export class CombatView {
         const def = ACTIVE_SKILLS[skill];
         this.numbers.spawn(p.x, y, p.z, amount, crit ? 'skillCrit' : 'skill', def.color);
         const fy = y * COMBAT_VIEW.skillFx.hitHeight;
+        // Aşama 3: vuruş çakması + kıvılcım çizgileri + kısa ışık patlaması; Gölge Darbesi'nde darbe halkaları.
+        this.vfx.impact(p.x, fy, p.z, skill === 'cleave' ? SKILL_FX.arc.color : def.color, crit ? 1 : 0.8);
+        if (skill === 'shadowStrike') this.vfx.rings(p.x, fy, p.z, def.color);
+        this.flash(p.x, fy, p.z, skill === 'cleave' ? SKILL_FX.arc.color : def.color);
         if (skill === 'bloodDrain') {
           const h = this.hero.position;
           this.vfx.burst(p.x, fy, p.z, def.color, 'blood');
@@ -268,10 +276,20 @@ export class CombatView {
         }
       } else {
         this.numbers.spawn(p.x, y, p.z, amount, crit ? 'crit' : 'normal');
+        if (crit && SKILL_FX.hit.basicCritScale > 0) {
+          this.vfx.impact(p.x, y * COMBAT_VIEW.skillFx.hitHeight, p.z, COMBAT_VIEW.critSparkColor, SKILL_FX.hit.basicCritScale);
+        }
       }
       if (!this.frozen && !isAttackClip(v.anim.clip)) v.anim.play('Hit');
     }
     if (attacker === HERO_UID) this.shake(skill ? S.skill : crit ? S.crit : S.hit);
+  }
+
+  /** Kısa ışık patlaması isteği (Arena nokta ışığı havuzu); art arda vuruşlarda `minInterval` ile seyreltilir. */
+  private flash(x: number, y: number, z: number, color: number): void {
+    if (this.time - this.lastFlash < SKILL_FX.light.minInterval) return;
+    this.lastFlash = this.time;
+    this.bus.emit('vfx:flash', { x, y, z, color });
   }
 
   private onDeath(uid: number): void {
@@ -311,6 +329,7 @@ export class CombatView {
   // ── kare güncellemesi ────────────────────────────────────────────────
 
   update(dt: number): void {
+    this.time += dt;
     const C = COMBAT_VIEW;
     for (const v of this.pool) {
       if (v.state === 'free') continue;

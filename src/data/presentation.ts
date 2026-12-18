@@ -22,6 +22,8 @@ export const COMBAT_VIEW = {
   shake: { hit: 0.1, crit: 0.38, kill: 0.22, heroHit: 0, heroCrit: 0.16, heroDeath: 0.7, skill: 0.3 },
   /** Yetenek efekti konumları (Görev 10): kahramanın el yüksekliği, hedefte kıvılcım yüksekliği (sayı yüksekliği oranı). */
   skillFx: { handHeight: 1.2, hitHeight: 0.55 },
+  /** Aşama 3: kritik normal vuruşta küçük kıvılcım rengi. */
+  critSparkColor: 0xffd27a,
   /** Seviye atlama (Görev 22): kahraman çevresinde altın renkli toplanma + patlama (yükseklik × sayı yüksekliği). */
   levelUp: { color: 0xffc94a, height: 0.5 },
   /** Kahraman yeniden doğuşunda crossfade. */
@@ -83,7 +85,7 @@ export const SKILL_VFX = {
   /** Genel parlaklık çarpanı (toplamsal karışım, ton eşleme yok). */
   intensity: 1.6,
   /** Yarma yayı: kahramanın önünde yatay yay. */
-  cleave: { count: 96, radius: 1.7, arcDeg: 150, height: 1.05, sweep: 0.12, life: 0.5, size: 0.46, speed: 2.4, glow: 1.5 },
+  cleave: { count: 40, radius: 1.7, arcDeg: 150, height: 1.05, sweep: 0.12, life: 0.5, size: 0.46, speed: 2.4, glow: 1.5 },
   /** Gölge izi: kahramandan hedefe çizgi + hedefte kıvılcım. */
   shadowTrail: { count: 48, life: 0.55, size: 0.34, height: 1.1, rise: 0.6 },
   shadowBurst: { count: 14, life: 0.35, size: 0.22, speed: 3.2 },
@@ -93,6 +95,50 @@ export const SKILL_VFX = {
   bloodGather: { count: 18, life: 0.45, size: 0.18, radius: 0.9 },
   /** Yetenek vuruşunda hedefte genel kıvılcım (yarma). */
   hitBurst: { count: 12, life: 0.3, size: 0.2, speed: 3.6 },
+} as const;
+
+/**
+ * Görsel kalite aşama 3 — yetenek şerit efektleri (`vfx/skillRibbons`, tek dinamik mesh = tek draw call, ortak
+ * enerji shader'ı `procgen/fx/energy`). Renkler doğrusal HDR: `intensity` > 1 → high'da bloom eşiğini (1.05) aşar.
+ * Süreler sn, mesafeler m. `segments` = şerit dilim sayısı (low'da `lowSegments`).
+ */
+export const SKILL_FX = {
+  /** Aynı anda en çok efekt ve dörtgen (dolunca en eski efekt geri dönüştürülür / fazla dörtgen çizilmez). */
+  capacity: 24,
+  quadCapacity: 384,
+  /** Ortak büyü shader'ı: beyaz-mavi sıcak çekirdek rengi, çekirdek keskinliği/gücü, iz gürültüsü kayma hızı. */
+  energy: { core: 0xdcecff, coreSharp: 6, coreBoost: 1.2, scroll: 3.2, streak: 7 },
+  /** Varsayılan büyü rengi (beyaz-mavi). */
+  magicColor: 0x6fb8ff,
+  /** Yarma: kahramanın önünde eğik altın yay — baş açıyı tarar, kuyruk izler. */
+  arc: {
+    color: 0xffb830, intensity: 1.7, radius: 1.75, width: 0.6, height: 1.15, tilt: 0.55,
+    arcDeg: 170, sweep: 0.14, life: 0.42, trail: 0.85, segments: 22, lowSegments: 14,
+    /** İç katman (daha dar, daha parlak) — high/medium. */
+    inner: { radiusK: 0.93, widthK: 0.3, intensityK: 0.9 },
+  },
+  /** Gölge Darbesi: kahramandan hedefe mor iz (kamera yüzlü şerit) + hedefte darbe halkaları. */
+  trail: { intensity: 1.9, width: 0.55, height: 1.1, travel: 0.12, life: 0.4, segments: 14, lowSegments: 8, wobble: 0.12 },
+  rings: {
+    intensity: 1.8, count: 2, lowCount: 1, stagger: 0.09, life: 0.42, r0: 0.25, r1: 1.9, width: 0.32,
+    segments: 28, lowSegments: 18, groundY: 0.06,
+  },
+  /** Kan Emme: hedeften kahramanın eline kavisli kırmızı akış şeritleri. */
+  flow: { intensity: 1.8, strands: 3, lowStrands: 2, width: 0.16, lift: 1.1, side: 0.7, travel: 0.32, life: 0.62, length: 0.55, segments: 16, lowSegments: 10, wobble: 0.14 },
+  /** Vuruş: ışık çakması (kamera yüzlü) + zemin parıltısı + kıvılcım çizgileri (sayı × `particleBudget`). */
+  hit: {
+    flash: { size: 1.1, life: 0.16, intensity: 2.2 },
+    glow: { size: 2.6, life: 0.3, intensity: 0.6 },
+    sparks: { count: 14, life: 0.32, speed: 6.5, gravity: 9, streak: 0.045, width: 0.045, intensity: 3.2 },
+    sparkCapacity: 64,
+    /** Kritik olmayan normal vuruşta da küçük kıvılcım (sayı oranı); 0 = yok. */
+    basicCritScale: 0.5,
+  },
+  /**
+   * Kısa ışık patlaması: aşama 1 ateş ışığı havuzunun son görünür yuvası ödünç alınır (ışık sayısı değişmez →
+   * shader yeniden derlenmez). low'da `pointLights` 0 → yalnız zemin parıltısı.
+   */
+  light: { intensity: 14, distance: 6, life: 0.18, height: 1.2, minInterval: 0.08 },
 } as const;
 
 /** Ganimet ışık sütunu ayarı (nadirlik başına). */

@@ -15,6 +15,8 @@ export interface GameEvents extends SimEvents {
   'camera:shake': { strength: number };
   /** Kamera sinematik ipucu (Görev 15): (x, z) = odaklanılacak dünya noktası (isteğe bağlı). */
   'camera:cue': { cue: CameraCueId; x?: number; z?: number };
+  /** Görsel kalite aşama 3: kısa ışık patlaması (yetenek vuruşu) — `Arena.flash`, nokta ışığı havuzundan ödünç. */
+  'vfx:flash': { x: number; y: number; z: number; color: number };
 }
 
 export const bus = new EventBus<GameEvents>();

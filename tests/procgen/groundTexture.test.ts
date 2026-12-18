@@ -65,7 +65,8 @@ describe('zemin dokusu', () => {
   });
 
   it('normal haritası birim uzunlukta ve çoğunlukla yukarı bakar', () => {
-    const { normal } = generateGroundTexture(def, 3);
+    // Gerçek boyutta (512²): eğim piksel başına hesaplandığından küçük önizleme boyutu normalleri dikleştirir.
+    const { normal } = generateGroundTexture(ARENA_GRAVEYARD.ground.texture, 3);
     let zSum = 0;
     for (let i = 0; i < normal.length; i += 4) {
       const x = normal[i]! / 127.5 - 1;
@@ -76,5 +77,70 @@ describe('zemin dokusu', () => {
       zSum += z;
     }
     expect(zSum / (normal.length / 4)).toBeGreaterThan(0.75);
+  });
+});
+
+describe('zemin dokusu — görsel kalite aşama 1 (ORM, karo, ıslaklık)', () => {
+  const wet = { ...ARENA_GRAVEYARD.ground.texture, size: 128 };
+
+  it('ORM: AO derzde taş ortasından koyu, pürüzlülük [0,1], ıslak lekeler parlak (düşük pürüzlülük)', () => {
+    const d = generateGroundTexture(wet, 3);
+    expect(d.orm.length).toBe(128 * 128 * 4);
+    let aoLow = 0;
+    let aoHigh = 0;
+    let wetRough = 0;
+    let wetN = 0;
+    let dryRough = 0;
+    let dryN = 0;
+    for (let i = 0; i < d.orm.length; i += 4) {
+      const h = d.normal[i + 3]!; // yükseklik (su dolu yüzey)
+      if (h < 40) aoLow += d.orm[i]!;
+      if (h > 180) aoHigh += d.orm[i]!;
+      expect(d.orm[i + 2]).toBe(0); // metaliklik
+      if (d.orm[i + 3]! > 200) {
+        wetRough += d.orm[i + 1]!;
+        wetN++;
+      } else if (d.orm[i + 3]! < 10) {
+        dryRough += d.orm[i + 1]!;
+        dryN++;
+      }
+    }
+    expect(aoLow).toBeGreaterThan(0);
+    expect(wetN).toBeGreaterThan(50);
+    expect(dryN).toBeGreaterThan(50);
+    expect(wetRough / wetN).toBeLessThan((dryRough / dryN) * 0.6);
+    // Derz (alçak) ortalama AO < taş tepesi ortalama AO.
+    let nLow = 0;
+    let nHigh = 0;
+    for (let i = 0; i < d.orm.length; i += 4) {
+      if (d.normal[i + 3]! < 40) nLow++;
+      if (d.normal[i + 3]! > 180) nHigh++;
+    }
+    expect(aoLow / nLow).toBeLessThan(aoHigh / nHigh);
+  });
+
+  it('kuru doku (wetness yok) → ıslaklık maskesi 0; eski tanımlar (yeni alan yok) çalışır', () => {
+    const { wetness: _w, cracks: _c, grit: _g, ao: _a, roughness: _r, ...legacy } = wet;
+    const d = generateGroundTexture(legacy, 5);
+    for (let i = 3; i < d.orm.length; i += 4) if (d.orm[i] !== 0) throw new Error('ıslaklık');
+    for (let i = 0; i < d.orm.length; i += 4) if (d.orm[i] !== 255) throw new Error('AO kapalıyken 1 olmalı');
+  });
+
+  it("karo deseni: deterministik, periyodik (kenar pikselleri komşu), derz çizgileri düz satırlarda", () => {
+    const tiles = { ...wet, pattern: 'tiles' as const, wetness: 0 };
+    const a = generateGroundTexture(tiles, 9);
+    const b = generateGroundTexture(tiles, 9);
+    expect(a.color).toEqual(b.color);
+    // Satır sınırlarında (y = k·size/n) yükseklik düşük (derz) — Voronoi'den farklı olarak yatay derzler var.
+    const n = tiles.stones;
+    const size = a.size;
+    let groutRows = 0;
+    for (let k = 1; k < n; k++) {
+      const y = Math.round((k * size) / n);
+      let low = 0;
+      for (let x = 0; x < size; x++) if (a.normal[(y * size + x) * 4 + 3]! < 90) low++;
+      if (low > size * 0.6) groutRows++;
+    }
+    expect(groutRows).toBeGreaterThanOrEqual(n - 2);
   });
 });

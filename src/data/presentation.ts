@@ -219,3 +219,9 @@ export const POST_FX = {
   msaa: 4,
   bloom: { strength: 0.55, radius: 0.45, threshold: 1.05 },
 } as const;
+
+/**
+ * Karakter kenar ışığı (Görsel kalite aşama 1): siluet kenarına soğuk emissive (okunabilirlik). Renk sRGB hex,
+ * `intensity` doğrusal çarpan, `power` kenar keskinliği (büyük = ince). Arena `rim` ile renk/şiddet değiştirebilir.
+ */
+export const CHARACTER_RIM = { color: 0x9ab4e8, intensity: 0.32, power: 3 } as const;

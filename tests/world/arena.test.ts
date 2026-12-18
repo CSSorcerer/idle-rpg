@@ -3,6 +3,20 @@ import { DirectionalLight, Fog, InstancedMesh, Matrix4, MeshStandardMaterial, Ob
 import { ARENA_BOSS, ARENA_DARK_FOREST, ARENA_DUNGEON, ARENA_GRAVEYARD, ARENAS } from '../../src/data/arenas';
 import { Arena } from '../../src/world/Arena';
 import { buildEnvScene } from '../../src/procgen/env/envMap';
+import type { ArenaDef } from '../../src/data/arenas';
+
+/**
+ * Savaş alanı ayak izi (aşama 1 portre ARPG kadrajı): kahraman (r 1.0) + her düşman yuvası (r 0.9) çevresi boş
+ * kalmalı. Eski "darkenRadius dışı" kuralı yerine — dar portre kadrajda çerçeve dekoru savaşın yanına yaklaşır.
+ */
+function outsideBattle(def: ArenaDef, x: number, z: number, margin = 0): boolean {
+  const [hx, hz] = def.layout.hero;
+  if (Math.hypot(x - hx, z - hz) < 1.0 + margin) return false;
+  for (const [ex, ez] of def.layout.enemies) if (Math.hypot(x - ex, z - ez) < 0.9 + margin) return false;
+  return true;
+}
+/** Konumu savaş dışında olması gerekmeyen katmanlar: ritüel çember (savaşın altında, zemin çıkartması). */
+const FLOOR_DECALS = new Set(['ritual']);
 
 describe('Arena', () => {
   const arena = new Arena(ARENA_GRAVEYARD);
@@ -35,14 +49,14 @@ describe('Arena', () => {
   it('dekor instanced (tür başına tek mesh) ve savaş alanının dışında', () => {
     const m = new Matrix4();
     const p = new Vector3();
-    expect(arena.props.map((m) => m.name).sort()).toEqual(['pillars', 'rocks']);
+    expect(arena.props.map((m) => m.name).sort()).toEqual(['braziers', 'fireFlames', 'lightPools', 'pillars', 'rocks']);
     for (const im of arena.props) {
       expect(im).toBeInstanceOf(InstancedMesh);
       expect(im.count).toBeGreaterThan(0);
       for (let i = 0; i < im.count; i++) {
         im.getMatrixAt(i, m);
         p.setFromMatrixPosition(m);
-        expect(Math.hypot(p.x, p.z)).toBeGreaterThan(def.ground.darkenRadius);
+        expect(outsideBattle(def, p.x, p.z)).toBe(true);
       }
     }
   });
@@ -86,7 +100,7 @@ describe('Arena geçişi (Görev 11)', () => {
     expect((arena.scene.fog as Fog).color.getHex()).toBe(ARENA_DARK_FOREST.background);
     expect((arena.scene.fog as Fog).far).toBe(ARENA_DARK_FOREST.fog.far);
     expect(sun.color.getHex()).toBe(ARENA_DARK_FOREST.sun.color);
-    expect(arena.props.map((m) => m.name).sort()).toEqual(['rocks', 'roots', 'trees']);
+    expect(arena.props.map((m) => m.name).sort()).toEqual(['fireFlames', 'lightPools', 'rocks', 'roots', 'torches', 'trees']);
     const nmat = arena.ground.material as MeshStandardMaterial;
     expect((nmat.map!.image as { width: number }).width).toBeLessThanOrEqual(512);
     expect(nmat.map).not.toBe(gmat.map);
@@ -94,10 +108,12 @@ describe('Arena geçişi (Görev 11)', () => {
     expect(arena.load(ARENA_DARK_FOREST)).toBe(false);
     // Geri dönüş çalışır.
     expect(arena.load(ARENA_GRAVEYARD)).toBe(true);
-    expect(arena.props.map((m) => m.name).sort()).toEqual(['pillars', 'rocks']);
+    expect(arena.props.map((m) => m.name).sort()).toEqual(['braziers', 'fireFlames', 'lightPools', 'pillars', 'rocks']);
     let envChildren = 0;
     arena.envRoot.traverse(() => envChildren++);
-    expect(envChildren).toBe(1 + 1 + 2); // kök + zemin + 2 dekor
+    // kök + zemin + 5 dekor + atmosfer (yağmur, toz, pus)
+    expect(envChildren).toBe(1 + 1 + 5 + 3);
+    expect(arena.atmosphere.map((a) => a.name)).toEqual(['atmo_rain', 'atmo_dust', 'atmo_mist']);
     arena.dispose();
   });
 
@@ -110,7 +126,7 @@ describe('Arena geçişi (Görev 11)', () => {
       for (let i = 0; i < im.count; i++) {
         im.getMatrixAt(i, m);
         p.setFromMatrixPosition(m);
-        expect(Math.hypot(p.x, p.z)).toBeGreaterThan(ARENA_DARK_FOREST.ground.darkenRadius);
+        expect(outsideBattle(ARENA_DARK_FOREST, p.x, p.z)).toBe(true);
       }
       const tris = im.geometry.attributes.position!.count / 3;
       expect(tris).toBeLessThan(1500);
@@ -128,7 +144,7 @@ describe('Arena geçişi (Görev 11)', () => {
 });
 
 describe('Zindan arenası (Görev 12)', () => {
-  const names = ['arches', 'candles', 'chains', 'flames', 'rocks', 'walls'];
+  const names = ['arches', 'braziers', 'candles', 'chains', 'fireFlames', 'flames', 'lightPools', 'rocks', 'torches', 'walls'];
 
   it('orman → zindan: eski dekor dispose, zindan dekoru kurulur, geri dönüşte duvar dokusu GPU kopyası bırakılır', () => {
     const arena = new Arena(ARENA_DARK_FOREST);
@@ -165,9 +181,7 @@ describe('Zindan arenası (Görev 12)', () => {
       for (let i = 0; i < im.count; i++) {
         im.getMatrixAt(i, m);
         p.setFromMatrixPosition(m);
-        expect(Math.hypot(p.x, p.z)).toBeGreaterThan(ARENA_DUNGEON.ground.darkenRadius);
-        // Kahraman/düşman yuvalarına (|x| ≤ 2.4) girmez.
-        expect(Math.abs(p.x) > 3 || p.z < -6 || p.z > 6).toBe(true);
+        expect(outsideBattle(ARENA_DUNGEON, p.x, p.z, 0.4)).toBe(true);
       }
       const tris = im.geometry.attributes.position!.count / 3;
       expect(tris).toBeLessThan(1500);
@@ -208,7 +222,19 @@ describe('Boss Arenası (Görev 13)', () => {
   it('zindan → boss arenası: dekor türleri, tek directional; dekor savaş alanı dışında (ritüel çember hariç), ay sisten bağımsız', () => {
     const arena = new Arena(ARENA_DUNGEON);
     arena.load(ARENA_BOSS);
-    expect(arena.props.map((m) => m.name).sort()).toEqual(['candles', 'flames', 'monolithRunes', 'monoliths', 'moon', 'moonHalo', 'ritual', 'rocks']);
+    expect(arena.props.map((m) => m.name).sort()).toEqual([
+      'braziers',
+      'candles',
+      'fireFlames',
+      'flames',
+      'lightPools',
+      'monolithRunes',
+      'monoliths',
+      'moon',
+      'moonHalo',
+      'ritual',
+      'rocks',
+    ]);
     let dirs = 0;
     arena.scene.traverse((o) => {
       if (o instanceof DirectionalLight) dirs++;
@@ -218,11 +244,11 @@ describe('Boss Arenası (Görev 13)', () => {
     const p = new Vector3();
     for (const im of arena.props) {
       expect(im).toBeInstanceOf(InstancedMesh);
-      if (im.name === 'ritual') continue;
+      if (FLOOR_DECALS.has(im.name)) continue;
       for (let i = 0; i < im.count; i++) {
         im.getMatrixAt(i, m);
         p.setFromMatrixPosition(m);
-        expect(Math.hypot(p.x, p.z)).toBeGreaterThan(ARENA_BOSS.ground.darkenRadius);
+        expect(outsideBattle(ARENA_BOSS, p.x, p.z)).toBe(true);
       }
       const g = im.geometry;
       const tris = (g.index ? g.index.count : g.getAttribute('position').count) / 3;

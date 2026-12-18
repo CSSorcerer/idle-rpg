@@ -87,6 +87,7 @@ const combat = loaded.save
 // Arena: başlangıç aşamasının bölgesinden (Görev 11). Bölge değişince `zone:enter` → kararma + ortam değişimi.
 const startArena = ARENAS[zoneForStage(combat.stage).arena];
 const arena = new Arena(startArena, renderer.three);
+arena.setQuality(initialQuality);
 renderer.addShadowLight(arena.sun);
 renderer.setGrade(startArena.grade);
 
@@ -126,6 +127,7 @@ rig.follow(view.hero);
 const applyQuality = (level: QualityLevel): void => {
   if (renderer.level === level) return;
   renderer.setQuality(level);
+  arena.setQuality(level);
   bus.emit('quality:changed', { level });
 };
 
@@ -411,6 +413,7 @@ loop = new GameLoop({
       fadeEl.style.opacity = String(transition.fade);
     }
     rig.update(dt);
+    arena.update(dt);
     arena.setFocus(rig.focus);
     renderer.render(arena.scene, camera, dt);
     stats.update(frameMs);

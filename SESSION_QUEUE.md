@@ -4,11 +4,30 @@
 
 ---
 
-## ✅ Kod görevleri bitti (ROADMAP #1–#22)
+## ▶ Görsel kalite — aşama 2 (sıradaki oturumun tek görevi)
 
-Görev 22 (cila, onboarding, hata düzeltme) ile ROADMAP'teki tüm kod görevleri tamamlandı. Kalan işlerin hepsi
-**kullanıcı** gerektirir (telefon/cihaz testi, toplu onaylar, hesaplar, GitHub ayarları). Yeni kod görevi, kullanıcı
-aşağıdaki kontrol listesinden sonuç/karar bildirene kadar yoktur; bildirilen sorunlar yeni görev olarak buraya yazılır.
+Aşama 1 (dal `claude/visual-quality-1`, PR → `main`): ARPG kamerası, soğuk/sıcak ışık + mangal/meşale havuzları, post-fx
+(lift/gamma/gain, grain, medium derecelendirme, low CSS vinyet), zemin AO/ıslaklık/karo, atmosfer parçacıkları + pus,
+taş katmanları, karakter kenar ışığı. Ayrıntı: PROJECT_STATE "Görsel kalite aşama 1". Referans tarifleri: aşama 1 görev metni
+(maden/mağara sahnesi + boss arenası) — yalnız kalite çıtası, tasarım kopyalanmaz.
+
+**Görev: Boss modelinin yeniden yapımı (Kül Tacı) + boss arenası kompozisyonu.** `procgen/boss/` — iri, boynuzlu,
+kendi dark fantasy tasarımımız: güçlü siluet (boynuz tacı, kambur sırt, kemik çıkıntıları/sırtlar, deri kıvrımları),
+ince yüzey detayı (prosedürel detay normal haritası ≤512² ya da vertex rengiyle oyuk/kabarık katman), kor çatlakları
+emissive (bloom), 15–30k tris, ≤3 draw call. `data/bosses.ts` oranları; mevcut 19 kemik + boss klipleri korunur.
+Kadraj testi (`tests/world/visualQuality.test.ts`) boss başı HUD altında kalmalı; ölçek ×2.6 gerekirse artır
+(kamera `ARENA_BOSS.camera`). Önce/sonra ekran görüntüsü (`?stage=40&anim=Idle&at=0.4&debug`, 412×915), ART_ASSETS'e
+`geçici-kalite`. low/medium/high dc ölçümü.
+
+## Görsel kalite — sonraki aşamalar (sırayla)
+- **Aşama 3 — yetenek VFX'leri:** Yarma = sarı/altın yay biçimli kesik izi (şerit mesh, UV kayan, HDR → bloom), Gölge
+  Darbesi = mor iz + darbe halkaları, Kan Emme = kırmızı akış; vuruş kıvılcımı + kısa ışık patlaması (havuzlu, low
+  bütçesi `particleBudget`); beyaz-mavi büyü efekti için ortak shader. `vfx/SkillVfx` + `data/presentation`.
+- **Aşama 4 — kahraman/düşman model detayı:** katmanlı malzemeler (metal kenar aşınması, deri/kumaş ayrımı, ince detay
+  normal), kahraman zırh siluetini zenginleştir; düşman başına okunurluk (kenar ışığı ayarı). Tris bütçesi TD §4.
+- **Aşama 5 — yeni dekor türleri + anlatı:** ahşap iskele/merdiven/kalaslar, iri yontulmuş kaya blokları (yosun/liken
+  katmanlı), mezar taşları, yerde zırhlı savaşçı cesedi; kadraj kenarlarında (portre görünür zemin yarı genişliği
+  ±2–3 m, savaş ayak izi testi). Yağmur sıçraması + ıslak zemin dalgacıkları (graveyard).
 
 ---
 
@@ -24,4 +43,5 @@ aşağıdaki kontrol listesinden sonuç/karar bildirene kadar yoktur; bildirilen
 ---
 
 ## Sonraki (özet)
-- Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).
+- Görsel kalite aşama 2–5 (yukarıda). Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).
+- Kullanıcı: aşama 1 görsellerini telefonda gör (low'da ≥30 FPS?); `geçici-kalite` toplu onayına aşama 1 kalemlerini ekle.

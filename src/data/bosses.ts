@@ -4,7 +4,7 @@ import type { BossDef } from '../procgen/boss/types';
 /**
  * Kül Tacı — Boss Arenası'nın çok fazlı boss'u (GAME_DESIGN §7): kömürleşmiş dev, kafatası yüz, başı
  * saran sivri demir taç, kor çatlaklı kollar, göğüste kor çekirdek, dikenli dev omuzluklar, yırtık kül
- * rengi pelerin, kor ağızlı dev satır. ~2.3 m (sahnede `view.scale` ×1.3 → ~3 m).
+ * rengi pelerin, kor ağızlı dev satır. ~2.35 m (sahnede `view.scale` ×2.6 → ~6.1 m, kahramanın ~3.2 katı; arena arka planını doldurur).
  */
 export const BOSS_ASH_CROWN: BossDef = {
   id: 'ash_crown',

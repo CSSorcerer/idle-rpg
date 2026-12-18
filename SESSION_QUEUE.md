@@ -6,7 +6,7 @@
 
 ## ▶ Görsel kalite — aşama 5 (sıradaki oturumun tek görevi)
 
-Aşama 1–4 dalları yığılı: `claude/visual-quality-1` (#26) ← `-2` (#27) ← `-3` (#28) ← `-4` (#28'e yığılı). Ayrıntı:
+Aşama 1–4 dalları yığılı: `claude/visual-quality-1` (#26) ← `-2` (#27) ← `-3` (#28) ← `-4` (#29). Ayrıntı:
 PROJECT_STATE "Görsel kalite aşama 1/2/3/4". Yeni dalı `claude/visual-quality-4` üstüne aç.
 
 **Görev: yeni dekor türleri + anlatı.** Ahşap iskele/merdiven/kalaslar, iri yontulmuş kaya blokları (yosun/liken katmanlı),

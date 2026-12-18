@@ -23,15 +23,33 @@ export interface Part<B extends string = string> {
   color: number;
   /** Eklemde yumuşak geçiş: from→to ekseninde başlangıçtaki `range` oranı parent ile karışır. */
   blend?: { parent: B; from: Vector3; to: Vector3; range: number };
+  /**
+   * Köşe başına serbest ağırlık (boss heykel gövdesi, aşama 2): `out.a` birincil kemik, `out.b` ikincil, `out.w`
+   * birincil ağırlık. Verilirse `bone`/`blend` yerine geçer. `p` paylaşılan geçici vektör (saklama).
+   */
+  skin?: (p: Vector3, out: SkinOut<B>) => void;
+  /**
+   * Köşe başına boyama: `c` parça rengiyle (doğrusal) başlar, değiştirilebilir; dönüş = kor maskesi (0..1,
+   * `ember` özniteliği — yalnız `AssembleOptions.ember` açıkken yazılır).
+   */
+  paint?: (p: Vector3, n: Vector3, c: Color, i: number) => number;
+}
+
+export interface SkinOut<B extends string = string> {
+  a: B;
+  b: B;
+  w: number;
 }
 
 const _c = new Color();
 const _axis = new Vector3();
 const _rel = new Vector3();
 const _p = new Vector3();
+const _n = new Vector3();
+const _pc = new Color();
 
-/** Parçaya vertex color + skinIndex/skinWeight ekler. */
-function skinPart<B extends string>(part: Part<B>, boneIndex: (b: B) => number, colorJitter: number, rng: Rng): BufferGeometry {
+/** Parçaya vertex color + skinIndex/skinWeight (+ isteğe bağlı `ember`) ekler. */
+function skinPart<B extends string>(part: Part<B>, boneIndex: (b: B) => number, colorJitter: number, rng: Rng, ember: boolean): BufferGeometry {
   const g = normalize(part.geo);
   for (const name of Object.keys(g.attributes)) {
     if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
@@ -42,6 +60,9 @@ function skinPart<B extends string>(part: Part<B>, boneIndex: (b: B) => number, 
   const col = new Float32Array(n * 3);
   const si = new Uint16Array(n * 4);
   const sw = new Float32Array(n * 4);
+  const em = ember ? new Float32Array(n) : null;
+  const nor = g.getAttribute('normal');
+  const so: SkinOut<B> = { a: part.bone, b: part.bone, w: 1 };
 
   // Color.setHex sRGB'yi doğrusala çevirir (ColorManagement); vertex color doğrusal beklenir.
   _c.setHex(part.color);
@@ -60,9 +81,32 @@ function skinPart<B extends string>(part: Part<B>, boneIndex: (b: B) => number, 
   }
 
   for (let i = 0; i < n; i++) {
-    col[i * 3] = _c.r;
-    col[i * 3 + 1] = _c.g;
-    col[i * 3 + 2] = _c.b;
+    if (part.paint) {
+      _pc.copy(_c);
+      const e = part.paint(_p.fromBufferAttribute(pos, i), _n.fromBufferAttribute(nor, i), _pc, i);
+      if (em) em[i] = e;
+      col[i * 3] = _pc.r;
+      col[i * 3 + 1] = _pc.g;
+      col[i * 3 + 2] = _pc.b;
+    } else {
+      col[i * 3] = _c.r;
+      col[i * 3 + 1] = _c.g;
+      col[i * 3 + 2] = _c.b;
+    }
+    if (part.skin) {
+      part.skin(_p.fromBufferAttribute(pos, i), so);
+      const a = boneIndex(so.a);
+      const b = boneIndex(so.b);
+      if (a < 0 || b < 0) throw new Error(`Bilinmeyen kemik: ${so.a}/${so.b}`);
+      const w = Math.min(Math.max(so.w, 0), 1);
+      si[i * 4] = a;
+      sw[i * 4] = w;
+      if (w < 1) {
+        si[i * 4 + 1] = b;
+        sw[i * 4 + 1] = 1 - w;
+      }
+      continue;
+    }
     let w = 1;
     if (blend) {
       _p.fromBufferAttribute(pos, i);
@@ -80,6 +124,7 @@ function skinPart<B extends string>(part: Part<B>, boneIndex: (b: B) => number, 
   g.setAttribute('color', new BufferAttribute(col, 3));
   g.setAttribute('skinIndex', new BufferAttribute(si, 4));
   g.setAttribute('skinWeight', new BufferAttribute(sw, 4));
+  if (em) g.setAttribute('ember', new BufferAttribute(em, 1));
   return g;
 }
 
@@ -92,6 +137,10 @@ export interface AssembleOptions<B extends string> {
   runeColor: number;
   colorJitter: number;
   rng: Rng;
+  /** Köşe başına `ember` özniteliği (boss kor derisi, aşama 2). Tüm parçalara yazılır (paint yoksa 0). */
+  ember?: boolean;
+  /** Yuva malzemesi (varsayılan paylaşılan karakter malzemeleri). */
+  material?: (slot: MaterialSlot) => Material;
 }
 
 /** Parçaları tek SkinnedMesh'te birleştirir; kök kemik `rig` düğümünün altına bağlanır. */
@@ -99,13 +148,13 @@ export function assembleSkinned<B extends string>(o: AssembleOptions<B>): { mesh
   const buckets: BufferGeometry[] = [];
   const materials: Material[] = [];
   for (const slot of SLOT_ORDER) {
-    const geos = o.parts.filter((p) => p.mat === slot).map((p) => skinPart(p, o.boneIndex, o.colorJitter, o.rng));
+    const geos = o.parts.filter((p) => p.mat === slot).map((p) => skinPart(p, o.boneIndex, o.colorJitter, o.rng, o.ember === true));
     if (geos.length === 0) continue;
     const merged = mergeGeometries(geos, false);
     if (!merged) throw new Error(`mergeGeometries başarısız: ${o.id}/${slot}`);
     for (const g of geos) g.dispose();
     buckets.push(merged);
-    materials.push(getMaterial(slot, o.runeColor));
+    materials.push(o.material ? o.material(slot) : getMaterial(slot, o.runeColor));
   }
   const geometry = mergeGeometries(buckets, true);
   if (!geometry) throw new Error(`mergeGeometries başarısız: ${o.id}`);

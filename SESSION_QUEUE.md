@@ -4,25 +4,19 @@
 
 ---
 
-## ▶ Görsel kalite — aşama 2 (sıradaki oturumun tek görevi)
+## ▶ Görsel kalite — aşama 3 (sıradaki oturumun tek görevi)
 
-Aşama 1 (dal `claude/visual-quality-1`, PR → `main`): ARPG kamerası, soğuk/sıcak ışık + mangal/meşale havuzları, post-fx
-(lift/gamma/gain, grain, medium derecelendirme, low CSS vinyet), zemin AO/ıslaklık/karo, atmosfer parçacıkları + pus,
-taş katmanları, karakter kenar ışığı. Ayrıntı: PROJECT_STATE "Görsel kalite aşama 1". Referans tarifleri: aşama 1 görev metni
-(maden/mağara sahnesi + boss arenası) — yalnız kalite çıtası, tasarım kopyalanmaz.
+Aşama 1 (dal `claude/visual-quality-1`, PR #26) + aşama 2 (dal `claude/visual-quality-2`, #26'ya yığılı): kamera/ışık/post-fx/
+zemin/atmosfer + Kül Tacı yeniden yapımı (heykel gövde, boynuz tacı, kor derisi shader'ı) ve boss arenası kompozisyonu. Ayrıntı:
+PROJECT_STATE "Görsel kalite aşama 1/2". Yeni dalı `claude/visual-quality-2` üstüne aç.
 
-**Görev: Boss modelinin yeniden yapımı (Kül Tacı) + boss arenası kompozisyonu.** `procgen/boss/` — iri, boynuzlu,
-kendi dark fantasy tasarımımız: güçlü siluet (boynuz tacı, kambur sırt, kemik çıkıntıları/sırtlar, deri kıvrımları),
-ince yüzey detayı (prosedürel detay normal haritası ≤512² ya da vertex rengiyle oyuk/kabarık katman), kor çatlakları
-emissive (bloom), 15–30k tris, ≤3 draw call. `data/bosses.ts` oranları; mevcut 19 kemik + boss klipleri korunur.
-Kadraj testi (`tests/world/visualQuality.test.ts`) boss başı HUD altında kalmalı; ölçek ×2.6 gerekirse artır
-(kamera `ARENA_BOSS.camera`). Önce/sonra ekran görüntüsü (`?stage=40&anim=Idle&at=0.4&debug`, 412×915), ART_ASSETS'e
-`geçici-kalite`. low/medium/high dc ölçümü.
+**Görev: yetenek VFX'leri.** Yarma = sarı/altın yay biçimli kesik izi (şerit mesh, UV kayan, HDR → bloom), Gölge Darbesi = mor
+iz + darbe halkaları, Kan Emme = kırmızı akış; vuruş kıvılcımı + kısa ışık patlaması (havuzlu, low bütçesi `particleBudget`);
+beyaz-mavi büyü efekti için ortak shader. `vfx/SkillVfx` + `data/presentation`. Update döngüsünde tahsis yok; draw call artışı
+low'da ≤2. Önce/sonra ekran görüntüsü (`?stage=40&debug`, yetenek anında; 412×915), ART_ASSETS'e `geçici-kalite`, low/medium/high
+dc ölçümü.
 
 ## Görsel kalite — sonraki aşamalar (sırayla)
-- **Aşama 3 — yetenek VFX'leri:** Yarma = sarı/altın yay biçimli kesik izi (şerit mesh, UV kayan, HDR → bloom), Gölge
-  Darbesi = mor iz + darbe halkaları, Kan Emme = kırmızı akış; vuruş kıvılcımı + kısa ışık patlaması (havuzlu, low
-  bütçesi `particleBudget`); beyaz-mavi büyü efekti için ortak shader. `vfx/SkillVfx` + `data/presentation`.
 - **Aşama 4 — kahraman/düşman model detayı:** katmanlı malzemeler (metal kenar aşınması, deri/kumaş ayrımı, ince detay
   normal), kahraman zırh siluetini zenginleştir; düşman başına okunurluk (kenar ışığı ayarı). Tris bütçesi TD §4.
 - **Aşama 5 — yeni dekor türleri + anlatı:** ahşap iskele/merdiven/kalaslar, iri yontulmuş kaya blokları (yosun/liken
@@ -43,5 +37,5 @@ Kadraj testi (`tests/world/visualQuality.test.ts`) boss başı HUD altında kalm
 ---
 
 ## Sonraki (özet)
-- Görsel kalite aşama 2–5 (yukarıda). Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).
-- Kullanıcı: aşama 1 görsellerini telefonda gör (low'da ≥30 FPS?); `geçici-kalite` toplu onayına aşama 1 kalemlerini ekle.
+- Görsel kalite aşama 3–5 (yukarıda). Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).
+- Kullanıcı: aşama 1–2 görsellerini telefonda gör (low'da ≥30 FPS? özellikle `?stage=40` boss arenası); `geçici-kalite` toplu onayına aşama 1–2 kalemlerini ekle.

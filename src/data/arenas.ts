@@ -652,7 +652,8 @@ export const ARENA_BOSS: ArenaDef = {
       wetness: 0.22,
     },
   },
-  hemi: { sky: 0x58689a, ground: 0x1c1210, intensity: 0.7 },
+  // Soğuk gökyüzü / sıcak kor zemini (aşama 2): boss'un alt yüzleri low'da da kızıl alt ışık alır.
+  hemi: { sky: 0x58689a, ground: 0x4a2014, intensity: 0.8 },
   sun: {
     color: 0x9ab2ff,
     intensity: 1.9,
@@ -700,7 +701,7 @@ export const ARENA_BOSS: ArenaDef = {
       flicker: 0.2,
       pool: { color: 0xff6a28, radius: 2, intensity: 0.2 },
       spots: [
-        { kind: 'glow', x: 0, z: -1.6, y: 2.2, power: 1.2 },
+        { kind: 'glow', x: 0, z: -2.2, y: 3.6, power: 1.6 },
         { kind: 'brazier', x: -2.7, z: -3.6, scale: 1.3 },
         { kind: 'brazier', x: 2.7, z: -3.9, scale: 1.3 },
         { kind: 'brazier', x: -1.95, z: 2.4, power: 0.7 },
@@ -717,8 +718,9 @@ export const ARENA_BOSS: ArenaDef = {
     mist: { color: 0x283250, opacity: 0.28, layers: 2, height: 0.2, step: 0.55, size: 36, scale: 0.2, speed: 0.3 },
   },
   layout: BATTLE_LAYOUT,
-  // Dev boss (×2.6, ~6.1 m) arka planı doldursun: daha alçak (~34°) ve geriye/yukarı bakan kadraj, boss başı HUD'un altında.
-  camera: { ...CAMERA_RIG_DEFAULT, fov: 46, offset: [0, 10, 8.6], lookOffset: [0, 2.9, -2.6] },
+  // Dev boss (×2.6, boynuz ucu ~6.8 m) arka planı doldursun: daha alçak (~34°) ve geriye/yukarı bakan kadraj; aşama 2: bakış
+  // hedefi 2.9 → 3.15 (Idle pozunda boynuz tacı HUD'un altında, kadraj testi CPU skinning ile ölçer).
+  camera: { ...CAMERA_RIG_DEFAULT, fov: 46, offset: [0, 10, 8.6], lookOffset: [0, 3.15, -2.6] },
   rim: { color: 0x8aa8ff, intensity: 0.45 },
   grade: {
     exposure: 1.05,

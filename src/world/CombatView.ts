@@ -18,6 +18,7 @@ import { HERO_UID } from '../sim/events';
 import { createCharacter } from '../procgen/characters';
 import { createHumanoid } from '../procgen/humanoid/HumanoidGenerator';
 import { cloneCharacterMaterial } from '../procgen/materials';
+import { setBossSurfaceDetail } from '../procgen/boss/bossMaterials';
 import { AnimationController } from '../entities/AnimationController';
 import { DamageNumbers } from '../vfx/DamageNumbers';
 import { SkillVfx } from '../vfx/SkillVfx';
@@ -143,9 +144,10 @@ export class CombatView {
     this.vfx.burst(p.x, y, p.z, L.color, 'hit');
   }
 
-  /** Kalite (Görev 15): gerçek gölge yoksa blob gölge. */
+  /** Kalite (Görev 15): gerçek gölge yoksa blob gölge; aşama 2: boss yüzey detayı. */
   setQuality(level: QualityLevel): void {
     this.blobs.enabled = QUALITY_PRESETS[level].shadowMapSize === 0;
+    setBossSurfaceDetail(QUALITY_PRESETS[level].characterDetail);
   }
 
   /** Kullanımdaki (serbest olmayan) görünüm sayısı. */

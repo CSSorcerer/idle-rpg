@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, SkinnedMesh, Vector3, type Object3D } from 'three';
+import { Box3, MeshStandardMaterial, ShaderLib, SkinnedMesh, Vector3, type Object3D } from 'three';
+import { BOSS_SURFACE_UNIFORMS, setBossSurfaceDetail } from '../../src/procgen/boss/bossMaterials';
+import { cloneCharacterMaterial } from '../../src/procgen/materials';
+import { QUALITY_PRESETS } from '../../src/render/QualitySettings';
 import { BOSS_ASH_CROWN } from '../../src/data/bosses';
 import { ENEMIES } from '../../src/data/enemies';
 import { buildBoss, createBoss, getBossTemplate } from '../../src/procgen/boss/BossGenerator';
@@ -36,16 +39,16 @@ function skinnedBox(root: Object3D): Box3 {
 }
 
 describe('Kül Tacı (büyük boss üreteci)', () => {
-  it('19 kemik, ≤3 grup, üçgen bütçesi, boy ~2.3 m, deterministik', () => {
+  it('19 kemik, ≤3 grup, üçgen bütçesi 15–30k, boynuz ucu ~2.5–3.1 m, deterministik', () => {
     const t = buildBoss(BOSS_ASH_CROWN);
     expect(t.mesh.skeleton.bones.length).toBe(BONE_NAMES.length);
     expect(t.mesh.geometry.groups.length).toBeLessThanOrEqual(3);
-    expect(t.triangles).toBeGreaterThan(5000);
-    expect(t.triangles).toBeLessThan(16000);
+    expect(t.triangles).toBeGreaterThan(15000);
+    expect(t.triangles).toBeLessThan(30000);
+    // Bağlama pozunda satır yere doğru uzanır (dinlenme pozunda yerde değil) → boy = tepe noktası.
     const box = new Box3().setFromObject(t.root);
-    const h = box.max.y - box.min.y;
-    expect(h).toBeGreaterThan(2.0);
-    expect(h).toBeLessThan(2.9);
+    expect(box.max.y).toBeGreaterThan(2.5);
+    expect(box.max.y).toBeLessThan(3.1);
     const t2 = buildBoss(BOSS_ASH_CROWN);
     expect(t2.triangles).toBe(t.triangles);
     const a = t.mesh.geometry.getAttribute('position').array;
@@ -54,8 +57,53 @@ describe('Kül Tacı (büyük boss üreteci)', () => {
     // Skin ağırlık toplamı 1.
     const sw = t.mesh.geometry.getAttribute('skinWeight');
     for (let i = 0; i < sw.count; i += 97) expect(sw.getX(i) + sw.getY(i) + sw.getZ(i) + sw.getW(i)).toBeCloseTo(1, 5);
-    // Rün (kor) malzemesi var: taç taşı, çekirdek, çatlaklar, satır ağzı.
+    // Rün (kor) malzemesi var: gözler, ağız, taç halkası, göğüs yarığı, satır ağzı.
     expect(t.mesh.geometry.groups.length).toBe(3);
+  });
+
+  it('kor derisi: köşe başına ember maskesi, deri malzemesi faz parlamasına dahil, klonda shader zinciri korunur', () => {
+    const t = getBossTemplate(BOSS_ASH_CROWN);
+    const g = t.mesh.geometry;
+    const em = g.getAttribute('ember');
+    expect(em).toBeDefined();
+    let lo = 1;
+    let hi = 0;
+    for (let i = 0; i < em.count; i++) {
+      lo = Math.min(lo, em.getX(i));
+      hi = Math.max(hi, em.getX(i));
+    }
+    expect(lo).toBeGreaterThanOrEqual(0);
+    expect(hi).toBeLessThanOrEqual(1);
+    expect(hi).toBeGreaterThan(0.8); // göğüs yarığı çevresi / önkollar
+    const mats = t.mesh.material as MeshStandardMaterial[];
+    const skin = mats[0]!;
+    // CombatView faz parlaması `char_rune*` adlı malzemelerin emissiveIntensity'sini çarpar → deri çatlakları da.
+    expect(skin.name.startsWith('char_rune')).toBe(true);
+    expect(skin.emissiveIntensity).toBe(BOSS_ASH_CROWN.surface.ember);
+    const fake = () => ({ uniforms: {} as Record<string, { value: unknown }>, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader });
+    const check = (m: MeshStandardMaterial): void => {
+      const sh = fake();
+      m.onBeforeCompile(sh as never, null as never);
+      expect(sh.vertexShader).toContain('vRest = position');
+      expect(sh.fragmentShader).toContain('bnoise');
+      expect(sh.fragmentShader).toContain('uRimColor');
+      expect(sh.uniforms['uSurfDetail']).toBe(BOSS_SURFACE_UNIFORMS.uSurfDetail);
+      // Kor çarpanı emissive'in hemen ardında, kenar ışığından önce (kenar ışığı çatlak maskesiyle sönmez).
+      const f = sh.fragmentShader;
+      expect(f.indexOf('totalEmissiveRadiance *= crack')).toBeLessThan(f.indexOf('rimNV'));
+    };
+    check(skin);
+    check(cloneCharacterMaterial(skin));
+  });
+
+  it('yüzey detayı kaliteye bağlı: low kapalı, medium/high açık (CombatView.setQuality)', () => {
+    expect(QUALITY_PRESETS.low.characterDetail).toBe(false);
+    expect(QUALITY_PRESETS.medium.characterDetail).toBe(true);
+    expect(QUALITY_PRESETS.high.characterDetail).toBe(true);
+    setBossSurfaceDetail(false);
+    expect(BOSS_SURFACE_UNIFORMS.uSurfDetail.value).toBe(0);
+    setBossSurfaceDetail(true);
+    expect(BOSS_SURFACE_UNIFORMS.uSurfDetail.value).toBe(1);
   });
 
   it('önbellek + klon: geometri paylaşılır, iskelet ayrı', () => {

@@ -13,29 +13,44 @@ export const RIM_UNIFORMS = {
   uRimPower: { value: CHARACTER_RIM.power },
 };
 
-/** Malzemeye kenar ışığı enjekte eder (`userData.rim` → `cloneCharacterMaterial` klonda yeniden uygular). */
-export function addCharacterRim(mat: MeshStandardMaterial): void {
-  mat.userData['rim'] = true;
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms['uRimColor'] = RIM_UNIFORMS.uRimColor;
-    shader.uniforms['uRimPower'] = RIM_UNIFORMS.uRimPower;
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPower;')
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
+/** Kenar ışığı shader enjeksiyonu (başka `onBeforeCompile` zincirleri de çağırır: boss kor derisi). */
+export function injectRim(shader: { uniforms: Record<string, { value: unknown }>; fragmentShader: string }): void {
+  shader.uniforms['uRimColor'] = RIM_UNIFORMS.uRimColor;
+  shader.uniforms['uRimPower'] = RIM_UNIFORMS.uRimPower;
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimPower;')
+    .replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
   float rimNV = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
   // Üst kenarlar daha parlak (ay yukarıdan): görünüm uzayı normalinin y'si.
   totalEmissiveRadiance += uRimColor * pow(rimNV, uRimPower) * (0.55 + 0.45 * saturate(normal.y + 0.3));`,
-      );
-  };
+    );
+}
+
+/** Malzemeye kenar ışığı enjekte eder (`userData.rim` → `cloneCharacterMaterial` klonda yeniden uygular). */
+export function addCharacterRim(mat: MeshStandardMaterial): void {
+  mat.userData['rim'] = true;
+  mat.onBeforeCompile = (shader) => injectRim(shader);
   mat.customProgramCacheKey = () => 'charRim';
 }
 
-/** Malzeme klonu (görünüme özel renk/opaklık için); kenar ışığı enjeksiyonu klona da uygulanır. */
+/**
+ * Özel shader süsleyicileri (aşama 2: boss kor derisi). `userData.decorator` adıyla kaydedilir; `clone()`
+ * `onBeforeCompile`'ı taşımadığı için `cloneCharacterMaterial` klona yeniden uygular.
+ */
+const decorators = new Map<string, (m: MeshStandardMaterial) => void>();
+export function registerMaterialDecorator(key: string, fn: (m: MeshStandardMaterial) => void): void {
+  decorators.set(key, fn);
+}
+
+/** Malzeme klonu (görünüme özel renk/opaklık için); kenar ışığı / süsleyici enjeksiyonu klona da uygulanır. */
 export function cloneCharacterMaterial<M extends Material>(m: M): M {
   const c = m.clone() as M;
-  if (m.userData['rim'] && (c as unknown as MeshStandardMaterial).isMeshStandardMaterial) addCharacterRim(c as unknown as MeshStandardMaterial);
+  const std = (c as unknown as MeshStandardMaterial).isMeshStandardMaterial ? (c as unknown as MeshStandardMaterial) : null;
+  const deco = m.userData['decorator'] as string | undefined;
+  if (std && deco && decorators.has(deco)) decorators.get(deco)!(std);
+  else if (std && m.userData['rim']) addCharacterRim(std);
   return c;
 }
 

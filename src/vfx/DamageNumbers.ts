@@ -22,6 +22,7 @@ attribute vec4 iOff;   // x: karakter merkezi (karakter birimi), y: dikey ofset,
 attribute vec4 iCol;   // rgb + alfa
 uniform vec2 uCells;   // sütun, satır
 uniform vec2 uCell;    // hücre boyutu (karakter birimi)
+uniform vec2 uClampY;  // ekran üst sınırı (NDC y): x başlangıç, y üst sınır — softClampNdcY ile aynı
 varying vec2 vUv;
 varying vec4 vCol;
 void main() {
@@ -33,7 +34,15 @@ void main() {
   float row = floor(iOff.w / uCells.x + 0.001);
   vUv = vec2((col + uv.x) / uCells.x, (row + uv.y) / uCells.y);
   vCol = iCol;
-  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+  vec4 clip = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+  // Sayının çapası HUD bandına yükselirse tüm sayı (aynı çapa → aynı kayma) aşağı itilir.
+  vec4 anchor = projectionMatrix * viewMatrix * vec4(iPos, 1.0);
+  float span = uClampY.y - uClampY.x;
+  if (anchor.w > 0.0 && span > 0.0) {
+    float ay = anchor.y / anchor.w;
+    if (ay > uClampY.x) clip.y += (uClampY.x + span * tanh((ay - uClampY.x) / span) - ay) * clip.w;
+  }
+  gl_Position = clip;
 }`;
 
 const FRAG = /* glsl */ `
@@ -94,6 +103,7 @@ export class DamageNumbers {
         uOutline: { value: new Color(c.outline) },
         uCells: { value: [this.atlas.cols, this.atlas.rows] },
         uCell: { value: [this.atlas.cellW, this.atlas.cellH] },
+        uClampY: { value: [DAMAGE_NUMBERS.screenClamp.start, DAMAGE_NUMBERS.screenClamp.max] },
       },
       transparent: true,
       depthTest: false,

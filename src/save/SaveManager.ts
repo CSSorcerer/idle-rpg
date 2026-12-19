@@ -59,6 +59,12 @@ export class SaveManager {
   economy: () => EconomyState = defaultEconomy;
   /** Mağaza durumunun kaynağı (Görev 18). */
   shop: () => ShopState = defaultShop;
+  /**
+   * Oyun askıda mı (sekme gizli / uygulama arka planda; sim durmuş). Askıdayken aralıklı otomatik kayıt yazmaz:
+   * aksi hâlde `savedAt` ilerler ama sim ilerlemez, sayfa arka planda öldürülürse çevrimdışı süre kısalırdı.
+   * Askıya geçiş anındaki kayıt (`saveOnExit` / yerel `pause`) son durumu zaten yazar.
+   */
+  paused: () => boolean = () => false;
 
   constructor(store: KvStore, now: () => number = () => Date.now(), sync: SyncStore | null = null) {
     this.store = store;
@@ -169,6 +175,7 @@ export class SaveManager {
     this.stop();
     this.source = c;
     const save = (): void => {
+      if (this.paused()) return;
       void this.saveNow().catch(() => {});
     };
     const exitSave = (): void => {

@@ -370,7 +370,8 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
     const list = state.toasts.value;
     if (list.length === 0) return;
     const t = now();
-    if (list[0]!.until > t) return;
+    // Süreler farklı olabilir (kayıt uyarısı 3× uzun): yalnız ilkine bakmak, arkasındaki süresi dolanları ekranda tutardı.
+    if (!list.some((x) => x.until <= t)) return;
     state.toasts.value = list.filter((x) => x.until > t);
   };
 

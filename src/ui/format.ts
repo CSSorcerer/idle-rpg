@@ -1,6 +1,6 @@
 /** UI biçimlendirme yardımcıları (Görev 7). Saf TS, DOM yok. */
 import { RARITIES, RARITY_DEFS, type ItemStatId } from '../data/items';
-import { ITEM_NAMES, OFFLINE_TEXT, RARITY_NAMES, SLOT_NAMES, STAT_LABELS } from '../data/ui';
+import { ITEM_NAMES, OFFLINE_TEXT, RARITY_NAMES, SLOT_NAMES, STAT_LABELS, UI_RULES } from '../data/ui';
 import type { Item, ItemStat } from '../sim/items';
 import { plusOf } from '../sim/progression';
 
@@ -17,6 +17,12 @@ export function formatNum(n: number): string {
   }
   const s = v < 100 ? (Math.floor(v * 10) / 10).toFixed(1).replace(/\.0$/, '') : String(Math.floor(v));
   return s + SUFFIX[tier];
+}
+
+/** Alt menü rozeti: 1…99 aynen, üstü "99+" (rozet taşmasın). */
+export function badgeText(n: number, max: number = UI_RULES.badgeMax): string {
+  const v = Math.max(0, Math.floor(n));
+  return v > max ? `${max}+` : String(v);
 }
 
 /** İşaretli CP farkı: +120 / −35 / 0. */

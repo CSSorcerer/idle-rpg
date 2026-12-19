@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DAMAGE_NUMBERS } from '../../src/data/presentation';
 import { buildGlyphPixels, getGlyphAtlas, GLYPH_ORDER } from '../../src/procgen/textures/glyphAtlas';
-import { DamageNumberPool, formatAmount, numberAnim } from '../../src/vfx/damageNumberPool';
+import { DamageNumberPool, formatAmount, numberAnim, softClampNdcY } from '../../src/vfx/damageNumberPool';
 import { DamageNumbers } from '../../src/vfx/DamageNumbers';
 
 const str = (n: number) => {
@@ -125,5 +125,32 @@ describe('karakter atlası', () => {
     expect(p.spawn(1, 2, 3, 10, 'normal').y).toBe(2);
     p.update(DAMAGE_NUMBERS.stackWindow + 0.01);
     expect(p.spawn(1, 2, 3, 10, 'crit').y).toBe(2);
+  });
+});
+
+describe('ekran üst sınırı (HUD bandı)', () => {
+  const { start, max } = DAMAGE_NUMBERS.screenClamp;
+  it('başlangıcın altı aynen; üstü monoton, max’a ulaşmaz (boss sayıları HUD’u örtmez)', () => {
+    expect(softClampNdcY(-0.5, start, max)).toBe(-0.5);
+    expect(softClampNdcY(start, start, max)).toBe(start);
+    let prev: number = start;
+    for (let y = start + 0.02; y < 3; y += 0.02) {
+      const v = softClampNdcY(y, start, max);
+      expect(v).toBeGreaterThan(prev - 1e-12);
+      expect(v).toBeLessThan(max);
+      expect(v).toBeLessThanOrEqual(y);
+      prev = v;
+    }
+    // Başlangıca yakın sayılar neredeyse kaymaz (normal düşman sayıları etkilenmez).
+    expect(start + 0.02 - softClampNdcY(start + 0.02, start, max)).toBeLessThan(0.001);
+  });
+  it('geçersiz aralıkta (max ≤ start) dokunmaz; shader aynı aralığı kullanır', () => {
+    expect(softClampNdcY(0.9, 0.5, 0.5)).toBe(0.9);
+    expect(max).toBeGreaterThan(start);
+    expect(max).toBeLessThan(0.6);
+    const dn = new DamageNumbers();
+    expect(dn.mesh.material.uniforms.uClampY!.value).toEqual([start, max]);
+    expect(dn.mesh.material.vertexShader).toContain('tanh');
+    dn.dispose();
   });
 });

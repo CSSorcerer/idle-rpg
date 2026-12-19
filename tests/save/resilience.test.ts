@@ -2,7 +2,7 @@
  * Görev 22: kayıt dayanıklılığı — bozuk kayıtta yedekten kurtarma + bozuk kopyanın saklanması, sayfa kapanırken
  * eşzamanlı acil kopya, oynanış ayarları (isteğe bağlı alan, sürüm artmaz).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SAVE_RULES } from '../../src/data/save';
 import { TIP_IDS } from '../../src/data/ui';
 import { SaveManager, type SyncStore } from '../../src/save/SaveManager';
@@ -144,6 +144,33 @@ describe('sayfa kapanırken acil kopya', () => {
     t = 200;
     await m.saveNow(c);
     expect((await m.load()).source).toBe('main');
+  });
+
+  it('askıdayken (gizli sekme / arka plan) aralıklı otomatik kayıt savedAt’i ilerletmez', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = { ...memoryStore(), kind: 'indexeddb' as const };
+      let t = 1000;
+      const m = new SaveManager(store, () => t, syncStore());
+      const c = new Combat({ seed: 2 });
+      let paused = false;
+      m.paused = () => paused;
+      m.start(c, null);
+      t = 2000;
+      await vi.advanceTimersByTimeAsync(SAVE_RULES.autosaveMs);
+      expect(parseSave((await store.get(SAVE_RULES.key))!).savedAt).toBe(2000);
+      paused = true; // sim durdu: arka planda geçen süre çevrimdışı ödüle sayılmalı
+      t = 9000;
+      await vi.advanceTimersByTimeAsync(SAVE_RULES.autosaveMs * 3);
+      expect(parseSave((await store.get(SAVE_RULES.key))!).savedAt).toBe(2000);
+      paused = false;
+      t = 12000;
+      await vi.advanceTimersByTimeAsync(SAVE_RULES.autosaveMs);
+      expect(parseSave((await store.get(SAVE_RULES.key))!).savedAt).toBe(12000);
+      m.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ana kayıt hiç yazılamadıysa acil kopya; başka seed’in acil kopyası ana kaydı ezmez', async () => {

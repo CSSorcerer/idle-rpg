@@ -613,7 +613,7 @@ const outDir = process.argv[3] ?? '.';
     g22.autoOn === true &&
     g22.retreat.stage === 7 &&
     g22.retreat.farming === true &&
-    g22.retreat.btn === 'İlerle' &&
+    g22.retreat.btn === 'Advance' &&
     g22.retreat.after === false &&
     errors.length === 0 &&
     st.privacy.disabled &&
@@ -720,7 +720,7 @@ const outDir = process.argv[3] ?? '.';
     inv.bag === inv.count &&
     inv.layout.bad.length === 0 &&
     inv.layout.small === 0 &&
-    prog.levelText === `Sv ${prog.level}` &&
+    prog.levelText === `Lv ${prog.level}` &&
     prog.xpBar &&
     post.gold < pre.gold &&
     post.cp > pre.cp &&
@@ -746,7 +746,7 @@ const outDir = process.argv[3] ?? '.';
     after.cp >= before.cp &&
     after.uid >= before.uid &&
     !after.modal &&
-    offline.time === '3 sa 12 dk' &&
+    offline.time === '3h 12m' &&
     offline.items > 0 &&
     offline.xp.startsWith('+') &&
     offline.goldNow > after.gold &&
@@ -758,30 +758,30 @@ const outDir = process.argv[3] ?? '.';
     !offline.ad.btn &&
     forest.arena === 'dark_forest' &&
     forest.zone === 'dark_forest' &&
-    forest.hud === 'Karanlık Orman' &&
+    forest.hud === 'Dark Forest' &&
     forest.props.includes('trees') &&
     forest.layout <= 412 &&
     ashArena.arena === 'graveyard' &&
-    ashArena.hud === 'Kül Köyü' &&
+    ashArena.hud === 'Ashen Village' &&
     trans.arena === 'dark_forest' &&
     trans.events.join() === 'dark_forest' &&
-    trans.hud === 'Karanlık Orman' &&
-    trans.card === 'Karanlık Orman' &&
+    trans.hud === 'Dark Forest' &&
+    trans.card === 'Dark Forest' &&
     dungeon.arena === 'dungeon' &&
     dungeon.zone === 'forgotten_dungeon' &&
-    dungeon.hud === 'Unutulmuş Zindan' &&
+    dungeon.hud === 'Forgotten Dungeon' &&
     ['walls', 'arches', 'chains', 'candles', 'flames'].every((n) => dungeon.props.includes(n)) &&
     dungeon.layout <= 412 &&
     boss.arena === 'boss_arena' &&
     boss.zone === 'boss_arena' &&
-    boss.hud === 'Boss Arenası' &&
+    boss.hud === 'Boss Arena' &&
     boss.enemy === 'ash_crown' &&
     boss.bar &&
-    introCam.phaseText === 'Faz 1/3' &&
+    introCam.phaseText === 'Phase 1/3' &&
     ['monoliths', 'monolithRunes', 'ritual', 'moon', 'moonHalo'].every((n) => boss.props.includes(n)) &&
     boss.layout <= 412 &&
     phase.events[0] >= 1 &&
-    phase.text === `Faz ${phase.events[phase.events.length - 1] + 1}/3` &&
+    phase.text === `Phase ${phase.events[phase.events.length - 1] + 1}/3` &&
     phase.glow >= 1 &&
     rarity.beams === 2 &&
     rarity.aura === 'mythic' &&

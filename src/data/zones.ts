@@ -56,13 +56,13 @@ export interface ZoneDef {
 export const ZONES: readonly ZoneDef[] = [
   {
     id: 'ash_village',
-    name: 'Kül Köyü',
+    name: 'Ashen Village',
     firstStage: 1,
     lastStage: 10,
     roster: ['skeleton_warrior', 'grave_soldier', 'dire_wolf'],
     boss: {
       enemy: 'grave_soldier',
-      name: 'Çürük Muhafız',
+      name: 'Rotting Warden',
       hpMult: 8,
       atkMult: 1.6,
       defMult: 1.3,
@@ -74,13 +74,13 @@ export const ZONES: readonly ZoneDef[] = [
   },
   {
     id: 'dark_forest',
-    name: 'Karanlık Orman',
+    name: 'Dark Forest',
     firstStage: 11,
     lastStage: 20,
     roster: ['dire_wolf', 'dire_wolf', 'skeleton_warrior', 'grave_soldier'],
     boss: {
       enemy: 'skeleton_warrior',
-      name: 'Dal Cadısı',
+      name: 'Bough Witch',
       hpMult: 9,
       atkMult: 1.7,
       defMult: 1.3,
@@ -92,13 +92,13 @@ export const ZONES: readonly ZoneDef[] = [
   },
   {
     id: 'forgotten_dungeon',
-    name: 'Unutulmuş Zindan',
+    name: 'Forgotten Dungeon',
     firstStage: 21,
     lastStage: 30,
     roster: ['skeleton_warrior', 'skeleton_warrior', 'grave_soldier', 'dire_wolf'],
     boss: {
       enemy: 'skeleton_warrior',
-      name: 'Kemik Lordu',
+      name: 'Bone Lord',
       hpMult: 7,
       atkMult: 1.8,
       defMult: 1.4,
@@ -122,13 +122,13 @@ export const ZONES: readonly ZoneDef[] = [
  */
 export const BOSS_ARENA_ZONE: ZoneDef = {
   id: 'boss_arena',
-  name: 'Boss Arenası',
+  name: 'Boss Arena',
   firstStage: 40,
   lastStage: 40,
   roster: ['skeleton_warrior'],
   boss: {
     enemy: 'ash_crown',
-    name: 'Kül Tacı',
+    name: 'Ash Crown',
     hpMult: 9,
     atkMult: 1.5,
     defMult: 1.3,

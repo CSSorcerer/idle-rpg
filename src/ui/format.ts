@@ -43,7 +43,7 @@ export function itemName(item: Item): string {
   return ITEM_NAMES[item.base];
 }
 
-/** Ad + geliştirme: "Paslı Kılıç +3". */
+/** Ad + geliştirme: "Rusted Sword +3". */
 export function itemTitle(item: Item): string {
   const p = plusOf(item);
   return p > 0 ? `${ITEM_NAMES[item.base]} +${p}` : ITEM_NAMES[item.base];
@@ -76,12 +76,12 @@ export function formatTimer(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Süre: "3 sa 12 dk" / "12 dk" / "45 sn" (aşağı yuvarlar). */
+/** Süre: "3h 12m" / "12m" / "45s" (aşağı yuvarlar). */
 export function formatDuration(ms: number): string {
   const u = OFFLINE_TEXT.units;
   const sec = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
-  if (h > 0) return m > 0 ? `${h} ${u.h} ${m} ${u.m}` : `${h} ${u.h}`;
-  if (m > 0) return `${m} ${u.m}`;
-  return `${sec} ${u.s}`;
+  if (h > 0) return m > 0 ? `${h}${u.h} ${m}${u.m}` : `${h}${u.h}`;
+  if (m > 0) return `${m}${u.m}`;
+  return `${sec}${u.s}`;
 }

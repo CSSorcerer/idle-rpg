@@ -51,15 +51,15 @@ describe('bölge verisi', () => {
     expect(zoneForStage(500).id).toBe('boss_arena');
     expect(zoneForStage(41).id).toBe('forgotten_dungeon');
     expect(stageInZone(40)).toBe(20);
-    expect(zoneById('boss_arena').name).toBe('Boss Arenası');
+    expect(zoneById('boss_arena').name).toBe('Boss Arena');
     expect(stageInZone(21)).toBe(1);
     expect(stageInZone(30)).toBe(10);
-    expect(zoneById('forgotten_dungeon').name).toBe('Unutulmuş Zindan');
+    expect(zoneById('forgotten_dungeon').name).toBe('Forgotten Dungeon');
     expect(zoneForStage(0).id).toBe('ash_village');
     expect(stageInZone(1)).toBe(1);
     expect(stageInZone(11)).toBe(1);
     expect(stageInZone(20)).toBe(10);
-    expect(zoneById('dark_forest').name).toBe('Karanlık Orman');
+    expect(zoneById('dark_forest').name).toBe('Dark Forest');
     expect(() => zoneById('x' as never)).toThrow();
   });
 });
@@ -87,7 +87,7 @@ describe('bölgeli dalga bileşimi', () => {
     expect(composeWave(1, 10, 1)).not.toEqual(composeWave(1, 20, 1));
     // Zindan boss'u: Kemik Lordu, 30. aşamada; 40/50 = Boss Arenası'nda Kül Tacı (Görev 13).
     const dungeon = zoneById('forgotten_dungeon');
-    expect(dungeon.boss.name).toBe('Kemik Lordu');
+    expect(dungeon.boss.name).toBe('Bone Lord');
     expect(dungeon.arena).toBe('dungeon');
     expect(composeWave(1, 40, 1)).toEqual(['ash_crown']);
     expect(composeWave(1, 50, 1)).toEqual(['ash_crown']);

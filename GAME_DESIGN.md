@@ -49,10 +49,12 @@ Yuvalar: Silah, Kask, Göğüs, Eldiven, Bot, Kolye, Yüzük (ilk sürüm: ilk 5
 ## 7. Dünya (ilk sürüm)
 | Bölge | Aşama | Tema | Boss |
 |---|---|---|---|
-| Kül Köyü (başlangıç) | 1-1 … 1-10 | yanmış köy, sis, meşaleler | Çürük Muhafız |
-| Karanlık Orman | 2-1 … 2-10 | kıvrık ağaçlar, mavi sis, ateşböcekleri | Dal Cadısı |
-| Unutulmuş Zindan | 3-1 … 3-10 | taş koridor, zincir, mum ışığı | Kemik Lordu |
-| Boss Arenası | özel | ritüel arena, kırmızı ay | Kül Tacı (çok fazlı) |
+| Ashen Village (Kül Köyü, başlangıç) | 1-1 … 1-10 | yanmış köy, sis, meşaleler | Rotting Warden (Çürük Muhafız) |
+| Dark Forest (Karanlık Orman) | 2-1 … 2-10 | kıvrık ağaçlar, mavi sis, ateşböcekleri | Bough Witch (Dal Cadısı) |
+| Forgotten Dungeon (Unutulmuş Zindan) | 3-1 … 3-10 | taş koridor, zincir, mum ışığı | Bone Lord (Kemik Lordu) |
+| Boss Arena (Boss Arenası) | özel | ritüel arena, kırmızı ay | Ash Crown (Kül Tacı, çok fazlı) |
+
+Oyun dili **İngilizce** (2026-12-19); oyun içi adlar yukarıdaki İngilizce adlardır.
 
 Bölgeler `src/data/zones` içinde veri; yeni krallık = yeni veri dosyası + varlık paketi.
 

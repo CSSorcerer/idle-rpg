@@ -8,8 +8,8 @@ import { SLOTS, RARITIES, type RarityId } from '../../src/data/items';
 import { BOSS_TEXT, ITEM_NAMES, RARITY_NAMES, SLOT_NAMES, STAT_LABELS, UI_RULES, ZONE_TEXT } from '../../src/data/ui';
 import { BOSS_ARENA_ZONE, ZONE_TRANSITION, ZONES } from '../../src/data/zones';
 import { ITEM_BASES, ITEM_STATS } from '../../src/data/items';
-import { connectUi, createCommands, createUiState, findItem } from '../../src/ui/state';
-import { formatDelta, formatNum, formatTimer, sortBag, statValue } from '../../src/ui/format';
+import { connectUi, createCommands, createUiState, findItem, pushToast } from '../../src/ui/state';
+import { badgeText, formatDelta, formatNum, formatTimer, sortBag, statValue } from '../../src/ui/format';
 import type { Item } from '../../src/sim/items';
 
 function setup(opts: { seed?: number; stage?: number } = {}) {
@@ -146,6 +146,17 @@ describe('UI köprüsü (bus → sinyaller)', () => {
     expect(state.toasts.value.length).toBe(0);
   });
 
+  it('süresi farklı bildirimler: öndeki uzun ömürlüyken arkadaki süresi dolan yine silinir', () => {
+    const { bus, state, setClock } = setup();
+    setClock(1000);
+    pushToast(state, { id: 1, text: 'kayıt', sub: '', color: '#fff', until: 1000 + UI_RULES.toastMs * 3 });
+    bus.emit('loot:drop', { source: 1, item: makeItem(120, 'epic'), outcome: 'stored' });
+    expect(state.toasts.value.length).toBe(2);
+    setClock(1000 + UI_RULES.toastMs + 1);
+    bus.emit('sim:tick', { tick: 1 });
+    expect(state.toasts.value.map((t) => t.id)).toEqual([1]);
+  });
+
   it('bağlantı kesilince sinyaller değişmez', () => {
     const { state, off, tick } = setup();
     off();
@@ -153,6 +164,17 @@ describe('UI köprüsü (bus → sinyaller)', () => {
     tick(600);
     expect(state.invVersion.value).toBe(v);
     expect(state.wave.value).toBe(0);
+  });
+});
+
+describe('alt menü rozeti', () => {
+  it('badgeText: 1…99 aynen, üstü 99+ (rozet taşmaz)', () => {
+    expect(badgeText(1)).toBe('1');
+    expect(badgeText(30)).toBe('30');
+    expect(badgeText(UI_RULES.badgeMax)).toBe(String(UI_RULES.badgeMax));
+    expect(badgeText(UI_RULES.badgeMax + 1)).toBe(`${UI_RULES.badgeMax}+`);
+    expect(badgeText(5000)).toBe(`${UI_RULES.badgeMax}+`);
+    expect(badgeText(2.7)).toBe('2');
   });
 });
 

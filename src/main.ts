@@ -417,6 +417,8 @@ loop = new GameLoop({
   },
 });
 loop.bindVisibility();
+// Askıdayken (gizli sekme / arka plan) aralıklı otomatik kayıt `savedAt`i ilerletmesin (çevrimdışı süre kaybı).
+saves.paused = () => loop?.isSuspended ?? false;
 applyFrameCap();
 loop.start();
 

@@ -14,7 +14,7 @@ aşağıdaki kontrol listesinden sonuç/karar bildirene kadar yoktur; bildirilen
 
 ## ⏸ Kullanıcı kontrol listesi (sırayla)
 
-1. **PR zincirini `main`e sırayla birleştir:** `#2 ← … ← #22 (claude/iap-20) ← #23 (claude/balance-21) ← Görev 22 PR (claude/polish-22)`. Her PR bir öncekinin dalını taban alır; en eskiden başlayarak birleştir (birleşince sonrakinin tabanı `main`e çevrilir), her adımda CI (build + android) yeşil olmalı.
+1. ~~**PR zincirini `main`e sırayla birleştir**~~ ✅ (Oturum 24'te görüldü: `main` = PR #24 `claude/polish-22` birleşmesi). Oturum 24 hata taraması PR'ı (`claude/laughing-mayer-ehtv6s`) da `main`e birleştirilmeli (CI yeşil olmalı).
 2. **GitHub ayarları:** varsayılan dal `main` (Settings → Branches); depo herkese açık + Pages kaynağı "GitHub Actions" (Settings → Pages). `main`e push → `deploy-pages.yml` yayınlar.
 3. **v0.1 kontrol noktası (telefon, tarayıcı):** 30+ dk kesintisiz oyun (Kül Köyü → Karanlık Orman geçişi), kayıt/yükleme (sekmeyi kapat-aç), çevrimdışı ödül (2+ dk sonra dönüş ekranı), FPS (`?debug`, low ≥30 FPS), ısınma/takılma (özellikle bölge geçişi). Görev 21–22 dengesi: ilk oturum hissi (zorluk, ölüm sıklığı, geri çekilme + "İlerle", geliştirme maliyeti), ipucu kartlarının anlaşılırlığı.
 4. **Android cihaz testi:** CI `android` işinin `idle-rpg-debug-apk` artefaktını kur (adımlar PROJECT_STATE "Cihaz testi"): FPS/ısınma, geri tuşu, güvenli alan/çentik, arka plan → dönüş ödülü, 30 FPS seçeneği. Sonucu PROJECT_STATE'e yazdır.
@@ -24,4 +24,5 @@ aşağıdaki kontrol listesinden sonuç/karar bildirene kadar yoktur; bildirilen
 ---
 
 ## Sonraki (özet)
+- Oturum 24: kullanıcı isteğiyle uçtan uca görsel + kod hata taraması yapıldı (6 düzeltme, ayrıntı PROJECT_STATE "Hata taraması"). Küçük kalan görsel notlar PROJECT_STATE "Oturum 24 bilinen"de — kullanıcı önemli bulursa görev olarak buraya yazılır.
 - Kullanıcı sonuçlarına göre: hata/denge düzeltmeleri, onaylanmayan görsellerin yeniden üretimi, mağaza kimliklerinin işlenmesi, yayın (v1.0).

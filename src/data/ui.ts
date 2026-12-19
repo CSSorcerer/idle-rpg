@@ -57,6 +57,8 @@ export const UI_RULES = {
   lowHpRatio: 0.3,
   /** Seviye atlama bildirimi rengi (Görev 22). */
   levelUpColor: '#ffc94a',
+  /** Alt menü rozetinde gösterilen en büyük sayı; üstü "99+" (taşmasın). */
+  badgeMax: 99,
 } as const;
 
 /** Dönüş ekranı metinleri (Görev 8). */

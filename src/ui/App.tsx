@@ -14,7 +14,7 @@ import { FPS_CAPS, PLATFORM_TEXT } from '../data/platform';
 import type { Item } from '../sim/items';
 import { salvageValue, sellValue } from '../sim/inventory';
 import { itemMainValue, itemUpgradeCost, mainValueAt, plusOf } from '../sim/progression';
-import { formatDelta, formatDuration, formatNum, formatTimer, itemTitle, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
+import { badgeText, formatDelta, formatDuration, formatNum, formatTimer, itemTitle, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
 import { NavIcon, SkillIcon, SlotIcon, type NavIconId } from './icons';
 import { findItem, type EconomySource, type ShopCommands, type ShopProductId, type ShopSource, type Tab, type UiCommands, type UiSource, type UiState } from './state';
 import { DIAMOND_PRODUCT_IDS, REAL_PRICE_LABEL, REAL_PRODUCT_IDS, SHOP_RULES, type DiamondProductId, type RealProductId } from '../data/shop';
@@ -1023,9 +1023,9 @@ function Nav({ s }: Ctx) {
           <NavIcon id={t.icon} />
           <span>{t.label}</span>
           {t.id === 'inventory' && full ? <span class="badge">!</span> : null}
-          {t.id === 'skills' && s.skillPoints.value > 0 ? <span class="badge pts">{s.skillPoints.value}</span> : null}
-          {t.id === 'quests' && s.pendingRewards.value > 0 ? <span class="badge pts">{s.pendingRewards.value}</span> : null}
-          {t.id === 'shop' && s.shopPending.value > 0 ? <span class="badge pts">{s.shopPending.value}</span> : null}
+          {t.id === 'skills' && s.skillPoints.value > 0 ? <span class="badge pts">{badgeText(s.skillPoints.value)}</span> : null}
+          {t.id === 'quests' && s.pendingRewards.value > 0 ? <span class="badge pts">{badgeText(s.pendingRewards.value)}</span> : null}
+          {t.id === 'shop' && s.shopPending.value > 0 ? <span class="badge pts">{badgeText(s.shopPending.value)}</span> : null}
         </button>
       ))}
     </nav>

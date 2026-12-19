@@ -61,6 +61,12 @@ export const DAMAGE_NUMBERS = {
   stackWindow: 0.45,
   stackStep: 0.36,
   stackMax: 4,
+  /**
+   * Ekran üst sınırı (NDC y, −1 alt … 1 üst): sayının çapası `start`ın üstüne çıkınca yumuşakça sıkıştırılır ve
+   * `max`a hiç ulaşmaz — büyük boss'ların / yığılan sayıların üstteki HUD bandını (boss süresi, faz, HP barı) örtmemesi
+   * için. Portrede HUD (+ yetenek satırı + çentik) alt kenarı ≈ NDC 0.55; büyük kritik yazının yarı yüksekliği ≈ 0.07.
+   */
+  screenClamp: { start: 0.28, max: 0.48 },
   colors: { normal: 0xffffff, crit: 0xffcc33, hero: 0xff5a48, outline: 0x160b06 },
   atlas: {
     /** Hücre boyutu (px) ve sütun sayısı; karakter yüksekliği hücrede `glyphPx`. */

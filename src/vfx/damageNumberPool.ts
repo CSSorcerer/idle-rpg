@@ -145,6 +145,16 @@ export class DamageNumberPool {
   }
 }
 
+/**
+ * Ekran üst sınırı (NDC y): `start` altı aynen kalır; üstü monoton ve yumuşak (tanh) sıkıştırılır, sonuç `max`a
+ * ulaşmaz (sıra korunur → yığın okunur kalır). `DamageNumbers` vertex shader'ı aynı formülü uygular.
+ */
+export function softClampNdcY(y: number, start: number, max: number): number {
+  const span = max - start;
+  if (!(span > 0) || !(y > start)) return y;
+  return start + span * Math.tanh((y - start) / span);
+}
+
 /** Ömür içindeki görünüm: yükselme (m), ölçek çarpanı ve opaklık. */
 export function numberAnim(it: DamageNumber, out: { rise: number; scale: number; alpha: number }): void {
   const u = Math.min(1, it.age / it.life);

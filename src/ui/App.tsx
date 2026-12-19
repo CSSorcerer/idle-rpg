@@ -14,8 +14,9 @@ import { FPS_CAPS, PLATFORM_TEXT } from '../data/platform';
 import type { Item } from '../sim/items';
 import { salvageValue, sellValue } from '../sim/inventory';
 import { itemMainValue, itemUpgradeCost, mainValueAt, plusOf } from '../sim/progression';
-import { formatDelta, formatDuration, formatNum, formatTimer, itemTitle, rarityColor, rarityName, slotName, sortBag, statLine } from './format';
+import { formatDelta, formatDuration, formatNum, formatTimer, itemTitle, rarityColor, rarityName, rarityRank, slotName, sortBag, statLine } from './format';
 import { NavIcon, SkillIcon, SlotIcon, type NavIconId } from './icons';
+import { IconDefs, ItemIcon, StatIcon } from './itemIcons';
 import { findItem, type EconomySource, type ShopCommands, type ShopProductId, type ShopSource, type Tab, type UiCommands, type UiSource, type UiState } from './state';
 import { DIAMOND_PRODUCT_IDS, REAL_PRICE_LABEL, REAL_PRODUCT_IDS, SHOP_RULES, type DiamondProductId, type RealProductId } from '../data/shop';
 import { ECONOMY_RULES, LOGIN_REWARDS, QUEST_IDS, QUESTS, type QuestId, type RewardDef } from '../data/economy';
@@ -157,31 +158,44 @@ function Toasts({ s }: Ctx) {
   return (
     <div class="toasts" aria-live="polite">
       {s.toasts.value.map((t) => (
-        <div key={t.id} class="toast" style={{ borderColor: t.color }}>
-          <span class="toast-title" style={{ color: t.color }}>
-            {t.text}
+        <div key={t.id} class={`toast${t.icon ? ' with-icon' : ''}`} style={{ borderColor: t.color }}>
+          {t.icon ? <ItemIcon base={t.icon} color={t.color} size={30} /> : null}
+          <span class="toast-text">
+            <span class="toast-title" style={{ color: t.color }}>
+              {t.text}
+            </span>
+            <span class="toast-sub">{t.sub}</span>
           </span>
-          <span class="toast-sub">{t.sub}</span>
         </div>
       ))}
     </div>
   );
 }
 
+/** Destansı ve üstü nadirlikte ikon parlar. */
+const GLOW_RANK = 3;
+
 function ItemCell({ item, onClick, selected, slot }: { item: Item | null; onClick: () => void; selected: boolean; slot?: SlotId }) {
   const color = item ? rarityColor(item) : undefined;
   return (
     <button
-      class={`cell${item ? '' : ' empty'}${selected ? ' sel' : ''}`}
-      style={color ? { borderColor: color, boxShadow: `inset 0 0 12px ${color}55` } : undefined}
+      class={`cell${item ? '' : ' empty'}${selected ? ' sel' : ''}${item && rarityRank(item) >= GLOW_RANK ? ' glow' : ''}`}
+      style={
+        color
+          ? {
+              borderColor: color,
+              boxShadow: `inset 0 0 12px ${color}55`,
+              background: `radial-gradient(circle at 50% 42%, ${color}45, rgba(18, 16, 22, 0.95) 72%)`,
+              '--rar': color,
+            }
+          : undefined
+      }
       onClick={onClick}
       disabled={!item}
       aria-label={item ? `${rarityName(item)} ${itemTitle(item)}` : slot ? `${SLOT_NAMES[slot]} (boş)` : 'boş'}
       data-uid={item?.uid}
     >
-      <span style={color ? { color } : undefined}>
-        <SlotIcon slot={item ? item.slot : (slot ?? 'weapon')} />
-      </span>
+      {item && color ? <ItemIcon base={item.base} color={color} size={40} /> : <SlotIcon slot={slot ?? 'weapon'} />}
       {item ? <span class="cell-lv">{item.level}</span> : null}
       {item && plusOf(item) > 0 ? <span class="cell-plus">+{plusOf(item)}</span> : null}
     </button>
@@ -205,8 +219,11 @@ function ItemDetail({ s, src, cmd }: Ctx) {
     <div class="detail-backdrop" onClick={close}>
       <div class="detail" style={{ borderColor: color }} onClick={(e) => e.stopPropagation()}>
         <div class="detail-head">
-          <span class="detail-icon" style={{ color, borderColor: color }}>
-            <SlotIcon slot={item.slot} size={34} />
+          <span
+            class="detail-icon"
+            style={{ borderColor: color, background: `radial-gradient(circle at 50% 42%, ${color}50, rgba(18, 16, 22, 0.95) 75%)` }}
+          >
+            <ItemIcon base={item.base} color={color} size={46} />
           </span>
           <div class="detail-title">
             <div class="detail-name" style={{ color }}>
@@ -222,14 +239,20 @@ function ItemDetail({ s, src, cmd }: Ctx) {
         </div>
         <div class="stats">
           <div class="stat main">
-            <span>{main.name}</span>
+            <span>
+              <StatIcon stat={item.main.stat} size={15} />
+              {main.name}
+            </span>
             <b id="detail-main">{main.value}</b>
           </div>
           {item.subs.map((sub) => {
             const l = statLine(sub);
             return (
               <div class="stat" key={sub.stat}>
-                <span>{l.name}</span>
+                <span>
+                  <StatIcon stat={sub.stat} />
+                  {l.name}
+                </span>
                 <b>{l.value}</b>
               </div>
             );
@@ -255,7 +278,7 @@ function ItemDetail({ s, src, cmd }: Ctx) {
                 Sat <small>{formatNum(sellValue(item))}</small>
               </button>
               <button class="btn" data-act="salvage" onClick={() => cmd.salvage(item.uid)}>
-                Parçala <small>{formatNum(sv.gold)} +{sv.stones}◆</small>
+                Parçala <small>{formatNum(sv.gold)} +{sv.stones}<span class="stone-ico" /></small>
               </button>
             </>
           )}
@@ -290,7 +313,7 @@ function UpgradeRow({ item, src, cmd }: { item: Item; src: UiSource; cmd: UiComm
           <span class={goldShort ? 'short' : ''}>
             <span class="coin" /> {formatNum(cost.gold)}
           </span>
-          {cost.stones > 0 ? <span class={stoneShort ? 'short' : ''}> +{formatNum(cost.stones)}◆</span> : null}
+          {cost.stones > 0 ? <span class={stoneShort ? 'short' : ''}> +{formatNum(cost.stones)}<span class="stone-ico" /></span> : null}
         </small>
       </button>
     </div>
@@ -325,7 +348,7 @@ function InventoryScreen(ctx: Ctx) {
       <div class="sheet-head">
         <span>Çanta</span>
         <span class="muted">
-          {s.bagCount.value}/{s.bagCapacity.value} · <span class="stone">◆</span> {formatNum(s.stones.value)}
+          {s.bagCount.value}/{s.bagCapacity.value} · <span class="stone-ico" /> {formatNum(s.stones.value)}
         </span>
       </div>
       <div class="bag">
@@ -1036,6 +1059,7 @@ function App(ctx: Ctx) {
   const tab = ctx.s.tab.value;
   return (
     <div class="app">
+      <IconDefs />
       <Hud {...ctx} />
       <ZoneCardView {...ctx} />
       <Toasts {...ctx} />

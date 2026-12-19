@@ -4,7 +4,7 @@
  */
 import type { AdFail, ProviderStatus, PurchaseFail } from '../platform/purchases';
 import { batch, signal, type Signal } from '@preact/signals';
-import { RARITIES, RARITY_DEFS, type SlotId } from '../data/items';
+import { RARITIES, RARITY_DEFS, type ItemBaseId, type SlotId } from '../data/items';
 import { ECONOMY_TEXT, ONBOARDING_TEXT, SHOP_TEXT, UI_RULES, ZONE_TEXT, type TipId } from '../data/ui';
 import type { Onboarding } from './onboarding';
 import type { EventBus } from '../core/EventBus';
@@ -167,6 +167,8 @@ export interface Toast {
   sub: string;
   color: string;
   until: number;
+  /** Eşya düşüşü bildirimlerinde eşya ikonu (taban tipi). */
+  icon?: ItemBaseId;
 }
 
 /** Bölge geçiş kartı (Görev 11). */
@@ -488,6 +490,7 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
       const toast: Toast = {
         id: ++toastId,
         text: `${rarityName(item)} ${itemName(item)}`,
+        icon: item.base,
         sub: p.outcome === 'equipped' ? 'kuşanıldı' : p.outcome === 'sold' ? 'çanta dolu — satıldı' : `Sv ${item.level}`,
         color: RARITY_DEFS[item.rarity].color,
         until: now() + UI_RULES.toastMs,

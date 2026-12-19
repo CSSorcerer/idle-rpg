@@ -5,7 +5,7 @@
 import type { AdFail, ProviderStatus, PurchaseFail } from '../platform/purchases';
 import { batch, signal, type Signal } from '@preact/signals';
 import { RARITIES, RARITY_DEFS, type SlotId } from '../data/items';
-import { ECONOMY_TEXT, ONBOARDING_TEXT, SHOP_TEXT, UI_RULES, ZONE_TEXT, type TipId } from '../data/ui';
+import { ECONOMY_TEXT, LOOT_TEXT, ONBOARDING_TEXT, PROGRESS_TEXT, SHOP_TEXT, UI_RULES, ZONE_TEXT, type TipId } from '../data/ui';
 import type { Onboarding } from './onboarding';
 import type { EventBus } from '../core/EventBus';
 import type { GameEvents } from '../core/events';
@@ -488,7 +488,7 @@ export function connectUi(bus: EventBus<GameEvents>, state: UiState, src: UiSour
       const toast: Toast = {
         id: ++toastId,
         text: `${rarityName(item)} ${itemName(item)}`,
-        sub: p.outcome === 'equipped' ? 'kuşanıldı' : p.outcome === 'sold' ? 'çanta dolu — satıldı' : `Sv ${item.level}`,
+        sub: p.outcome === 'equipped' ? LOOT_TEXT.equipped : p.outcome === 'sold' ? LOOT_TEXT.soldBagFull : PROGRESS_TEXT.level(item.level),
         color: RARITY_DEFS[item.rarity].color,
         until: now() + UI_RULES.toastMs,
       };

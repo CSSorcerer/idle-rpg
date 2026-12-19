@@ -31,13 +31,15 @@ export const PLATFORM_RULES = {
 } as const;
 
 export const PLATFORM_TEXT = {
-  qualityAuto: 'Otomatik',
-  qualityAutoNote: (level: string) => `Otomatik: ${level}`,
-  measuring: 'ölçülüyor…',
-  fpsCap: 'Kare hızı sınırı',
-  fpsCapOpt: (n: number) => (n === 30 ? '30 FPS' : 'Sınırsız'),
-  exitTitle: 'Oyundan çık?',
-  exitSub: 'İlerlemen kaydedilir; kahramanın sen yokken de savaşır.',
-  exit: 'Çık',
-  stay: 'Kal',
+  qualityAuto: 'Auto',
+  qualityAutoNote: (level: string) => `Auto: ${level}`,
+  /** Kalite seviyesi adları (Ayarlar). */
+  qualityNames: { low: 'Low', medium: 'Medium', high: 'High' } as Record<QualityLevel, string>,
+  measuring: 'measuring…',
+  fpsCap: 'Frame rate cap',
+  fpsCapOpt: (n: number) => (n === 30 ? '30 FPS' : 'Unlimited'),
+  exitTitle: 'Quit the game?',
+  exitSub: 'Your progress is saved, and your hero keeps fighting while you are away.',
+  exit: 'Quit',
+  stay: 'Stay',
 } as const;

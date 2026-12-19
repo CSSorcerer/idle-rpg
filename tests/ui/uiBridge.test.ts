@@ -137,7 +137,7 @@ describe('UI köprüsü (bus → sinyaller)', () => {
     bus.emit('loot:drop', { source: 1, item: makeItem(102, 'rare'), outcome: 'equipped' });
     expect(state.toasts.value.length).toBe(1);
     expect(state.toasts.value[0]!.color).toBe('#3f7fe0');
-    expect(state.toasts.value[0]!.sub).toBe('kuşanıldı');
+    expect(state.toasts.value[0]!.sub).toBe('equipped');
     for (let i = 0; i < 5; i++) bus.emit('loot:drop', { source: 1, item: makeItem(110 + i, 'mythic'), outcome: 'stored' });
     expect(state.toasts.value.length).toBe(UI_RULES.toastMax);
     expect(state.toasts.value.at(-1)!.text).toContain(RARITY_NAMES.mythic);
@@ -268,11 +268,11 @@ describe('yetenek komutları (Görev 10)', () => {
 describe('UI bölge (Görev 11)', () => {
   it('HUD bölge adı ilk senkronda; zone:enter → kart (süre dolunca kapanır)', () => {
     const { state, tick, combat } = setup({ stage: 11 });
-    expect(state.zone.value).toBe('Karanlık Orman');
+    expect(state.zone.value).toBe('Dark Forest');
     expect(state.zoneCard.value).toBeNull();
     tick(1);
     const card = state.zoneCard.value!;
-    expect(card.name).toBe('Karanlık Orman');
+    expect(card.name).toBe('Dark Forest');
     expect(card.sub).toBe(ZONE_TEXT.range(11, 20));
     expect(card.boss).toBe(ZONE_TEXT.boss(ZONES[1]!.boss.name));
     tick(ZONE_TRANSITION.cardMs / combat.stepMs + 1);
@@ -283,16 +283,16 @@ describe('UI bölge (Görev 11)', () => {
     const { state, tick, combat, bus } = setup({ stage: 10 });
     let cards = 0;
     bus.on('zone:enter', () => cards++);
-    expect(state.zone.value).toBe('Kül Köyü');
+    expect(state.zone.value).toBe('Ashen Village');
     combat.setHeroLevel(150);
     tick(1);
     expect(cards).toBe(1);
     for (let i = 0; i < 3000 && combat.stage < 12; i++) tick(10);
     expect(combat.stage).toBeGreaterThanOrEqual(12);
     expect(cards).toBe(2);
-    expect(state.zone.value).toBe('Karanlık Orman');
-    expect(state.zoneCard.value?.name ?? 'Karanlık Orman').toBe('Karanlık Orman');
-    expect(ZONE_TEXT.current('Kül Köyü', 3)).toContain('Kül Köyü');
+    expect(state.zone.value).toBe('Dark Forest');
+    expect(state.zoneCard.value?.name ?? 'Dark Forest').toBe('Dark Forest');
+    expect(ZONE_TEXT.current('Ashen Village', 3)).toContain('Ashen Village');
   });
 });
 
@@ -302,9 +302,9 @@ describe('UI boss (Görev 13)', () => {
     combat.setHeroLevel(5000); // Görev 21 dengesi: ekipmansız kahramanın Kül Tacı'nda 2. faza inmesi için
     tick(1);
     expect(state.boss.value).toBe(true);
-    expect(state.zone.value).toBe('Boss Arenası');
+    expect(state.zone.value).toBe('Boss Arena');
     expect(state.zoneCard.value!.sub).toBe(ZONE_TEXT.special(40));
-    expect(state.zoneCard.value!.boss).toBe(ZONE_TEXT.boss('Kül Tacı'));
+    expect(state.zoneCard.value!.boss).toBe(ZONE_TEXT.boss('Ash Crown'));
     expect(state.bossHp.value).toBe(1);
     expect(state.bossPhase.value).toBe(1);
     expect(state.bossPhases.value).toBe(3);
@@ -314,7 +314,7 @@ describe('UI boss (Görev 13)', () => {
     const b = combat.enemies[0]!;
     expect(state.bossPhase.value).toBe(b.phase + 1);
     expect(state.bossHp.value).toBeCloseTo(b.hp / b.maxHp, 5);
-    expect(BOSS_TEXT.phase(2, 3)).toBe('Faz 2/3');
+    expect(BOSS_TEXT.phase(2, 3)).toBe('Phase 2/3');
   });
 });
 

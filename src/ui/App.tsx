@@ -4,7 +4,7 @@
  */
 import { render } from 'preact';
 import { RARITY_DEFS, SLOTS, type SlotId } from '../data/items';
-import { AUDIO_TEXT, BOSS_TEXT, ECONOMY_TEXT, OFFLINE_TEXT, ONBOARDING_TEXT, PROGRESS_TEXT, TIPS, RARITY_NAMES, SHOP_TEXT, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
+import { AUDIO_TEXT, BOSS_TEXT, ECONOMY_TEXT, HUD_TEXT, INVENTORY_TEXT, NAV_TEXT, OFFLINE_TEXT, ONBOARDING_TEXT, PROGRESS_TEXT, TIPS, RARITY_NAMES, SETTINGS_TEXT, SHOP_TEXT, SKILL_TEXT, SLOT_NAMES, UI_RULES, ZONE_TEXT } from '../data/ui';
 import { zoneForStage } from '../sim/zones';
 import { isBossStage } from '../sim/Combat';
 import { ZONE_TRANSITION } from '../data/zones';
@@ -63,11 +63,11 @@ function Hud({ s, src, cmd }: Pick<Ctx, 's' | 'src' | 'cmd'>) {
     <div id="hud" class="hud">
       <div class="hud-row">
         <div class="hud-wallet">
-          <div class="hud-chip gold" title="Altın">
+          <div class="hud-chip gold" title={HUD_TEXT.gold}>
             <span class="coin" />
             <span id="hud-gold">{formatNum(s.gold.value)}</span>
           </div>
-          <div class="hud-chip gem" title="Elmas">
+          <div class="hud-chip gem" title={HUD_TEXT.diamonds}>
             <span class="gem-ico" />
             <span id="hud-diamonds">{formatNum(s.diamonds.value)}</span>
           </div>
@@ -77,7 +77,7 @@ function Hud({ s, src, cmd }: Pick<Ctx, 's' | 'src' | 'cmd'>) {
             {s.zone.value}
           </div>
           <div id="hud-stage" class="stage-title">
-            {boss ? `BOSS · Aşama ${s.stage.value}` : `Aşama ${s.stage.value}-${Math.max(1, s.wave.value)}`}
+            {boss ? HUD_TEXT.bossStage(s.stage.value) : HUD_TEXT.stage(s.stage.value, Math.max(1, s.wave.value))}
           </div>
           {boss ? <div class="boss-timer">{formatTimer(s.bossSecs.value * 1000)}</div> : null}
           {speed > 0 ? (
@@ -87,7 +87,7 @@ function Hud({ s, src, cmd }: Pick<Ctx, 's' | 'src' | 'cmd'>) {
           ) : null}
           {boss ? <BossBar s={s} /> : null}
         </div>
-        <div class="hud-chip cp" title="Savaş Gücü">
+        <div class="hud-chip cp" title={HUD_TEXT.power}>
           <span class="cp-label">CP</span>
           <span id="hud-cp">{formatNum(s.cp.value)}</span>
         </div>
@@ -176,7 +176,7 @@ function ItemCell({ item, onClick, selected, slot }: { item: Item | null; onClic
       style={color ? { borderColor: color, boxShadow: `inset 0 0 12px ${color}55` } : undefined}
       onClick={onClick}
       disabled={!item}
-      aria-label={item ? `${rarityName(item)} ${itemTitle(item)}` : slot ? `${SLOT_NAMES[slot]} (boş)` : 'boş'}
+      aria-label={item ? `${rarityName(item)} ${itemTitle(item)}` : slot ? INVENTORY_TEXT.emptySlot(SLOT_NAMES[slot]) : INVENTORY_TEXT.empty}
       data-uid={item?.uid}
     >
       <span style={color ? { color } : undefined}>
@@ -213,10 +213,10 @@ function ItemDetail({ s, src, cmd }: Ctx) {
               {itemTitle(item)}
             </div>
             <div class="detail-meta">
-              {rarityName(item)} · {slotName(item)} · Sv {item.level}
+              {rarityName(item)} · {slotName(item)} · {PROGRESS_TEXT.level(item.level)}
             </div>
           </div>
-          <button class="btn icon close" onClick={close} aria-label="Kapat">
+          <button class="btn icon close" onClick={close} aria-label={INVENTORY_TEXT.close}>
             ×
           </button>
         </div>
@@ -236,7 +236,7 @@ function ItemDetail({ s, src, cmd }: Ctx) {
           })}
         </div>
         {equipped ? (
-          <div class="cp-delta">Kuşanılmış</div>
+          <div class="cp-delta">{INVENTORY_TEXT.equipped}</div>
         ) : (
           <div class={`cp-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}`}>CP {formatDelta(delta)}</div>
         )}
@@ -244,18 +244,18 @@ function ItemDetail({ s, src, cmd }: Ctx) {
         <div class="detail-actions">
           {equipped ? (
             <button class="btn" disabled={bagFull} onClick={() => cmd.unequip(item.slot)}>
-              Çıkar
+              {INVENTORY_TEXT.unequip}
             </button>
           ) : (
             <>
               <button class="btn primary" data-act="equip" onClick={() => cmd.equip(item.uid)}>
-                Kuşan
+                {INVENTORY_TEXT.equip}
               </button>
               <button class="btn" data-act="sell" onClick={() => cmd.sell(item.uid)}>
-                Sat <small>{formatNum(sellValue(item))}</small>
+                {INVENTORY_TEXT.sell} <small>{formatNum(sellValue(item))}</small>
               </button>
               <button class="btn" data-act="salvage" onClick={() => cmd.salvage(item.uid)}>
-                Parçala <small>{formatNum(sv.gold)} +{sv.stones}◆</small>
+                {INVENTORY_TEXT.salvage} <small>{formatNum(sv.gold)} +{sv.stones}◆</small>
               </button>
             </>
           )}
@@ -306,7 +306,7 @@ function InventoryScreen(ctx: Ctx) {
   return (
     <div class="sheet inv-screen">
       <div class="sheet-head">
-        <span>Ekipman</span>
+        <span>{INVENTORY_TEXT.equipment}</span>
         <span class="muted">
           CP <b>{formatNum(s.cp.value)}</b>
         </span>
@@ -323,13 +323,13 @@ function InventoryScreen(ctx: Ctx) {
         })}
       </div>
       <div class="sheet-head">
-        <span>Çanta</span>
+        <span>{INVENTORY_TEXT.bag}</span>
         <span class="muted">
           {s.bagCount.value}/{s.bagCapacity.value} · <span class="stone">◆</span> {formatNum(s.stones.value)}
         </span>
       </div>
       <div class="bag">
-        {bag.length === 0 ? <div class="muted empty-bag">Çanta boş</div> : null}
+        {bag.length === 0 ? <div class="muted empty-bag">{INVENTORY_TEXT.bagEmpty}</div> : null}
         {bag.map((it) => (
           <ItemCell key={it.uid} item={it} selected={it.uid === sel} onClick={() => pick(it.uid)} />
         ))}
@@ -343,7 +343,7 @@ function SettingsScreen({ s, cmd, shop }: Ctx) {
   return (
     <div class="sheet settings-screen">
       <div class="sheet-head">
-        <span>Ayarlar</span>
+        <span>{SETTINGS_TEXT.title}</span>
       </div>
       <div class="setting">
         <span>{ZONE_TEXT.setting}</span>
@@ -354,14 +354,14 @@ function SettingsScreen({ s, cmd, shop }: Ctx) {
       <GraphicsSettingsView s={s} cmd={cmd} />
       <AudioSettingsView s={s} cmd={cmd} />
       <div class="setting">
-        <span>Otomatik kuşan (CP artarsa)</span>
+        <span>{SETTINGS_TEXT.autoEquip}</span>
         <button
           class={`btn toggle${s.autoEquip.value ? ' on' : ''}`}
           role="switch"
           aria-checked={s.autoEquip.value}
           onClick={() => cmd.setAutoEquip(!s.autoEquip.value)}
         >
-          {s.autoEquip.value ? 'Açık' : 'Kapalı'}
+          {s.autoEquip.value ? SETTINGS_TEXT.on : SETTINGS_TEXT.off}
         </button>
       </div>
       <div class="setting">
@@ -376,13 +376,13 @@ function SettingsScreen({ s, cmd, shop }: Ctx) {
           aria-checked={s.autoAdvance.value}
           onClick={() => cmd.setAutoAdvance(!s.autoAdvance.value)}
         >
-          {s.autoAdvance.value ? 'Açık' : 'Kapalı'}
+          {s.autoAdvance.value ? SETTINGS_TEXT.on : SETTINGS_TEXT.off}
         </button>
       </div>
       <div class="setting">
         <span>{ONBOARDING_TEXT.resetTips}</span>
         <button id="set-reset-tips" class="btn" onClick={() => cmd.resetTips()}>
-          Göster
+          {SETTINGS_TEXT.show}
         </button>
       </div>
       <PrivacySettingsView s={s} shop={shop} />
@@ -416,7 +416,7 @@ function PrivacySettingsView({ s, shop }: Pick<Ctx, 's' | 'shop'>) {
   );
 }
 
-const QUALITY_NAMES: Record<QualityLevel, string> = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
+const QUALITY_NAMES: Record<QualityLevel, string> = PLATFORM_TEXT.qualityNames;
 
 /** Grafik ayarları (Görev 19): kalite (Otomatik + elle) ve kare hızı sınırı. */
 function GraphicsSettingsView({ s, cmd }: Pick<Ctx, 's' | 'cmd'>) {
@@ -427,7 +427,7 @@ function GraphicsSettingsView({ s, cmd }: Pick<Ctx, 's' | 'cmd'>) {
     <>
       <div class="setting setting-col">
         <span>
-          Grafik kalitesi{' '}
+          {SETTINGS_TEXT.graphics}{' '}
           {note ? (
             <span id="quality-auto-note" class="muted">
               · {note}
@@ -597,7 +597,7 @@ function PassiveNode({ id, s, src, cmd }: { id: PassiveSkillId } & Ctx) {
       </div>
       <div class="skill-desc">
         {SKILL_TEXT.passiveStat[d.stat]} +{pct(d.perRank)}%
-        <span class="muted"> / puan</span>
+        <span class="muted">{SKILL_TEXT.perPoint}</span>
       </div>
       <div class="passive-foot">
         <span class="rank" data-rank={rank}>
@@ -682,7 +682,8 @@ function RewardChips({ r, unit }: { r: RewardDef; unit: number }) {
 
 const hm = (ms: number): string => {
   const m = Math.max(0, Math.ceil(ms / 60000));
-  return `${Math.floor(m / 60)} sa ${m % 60} dk`;
+  const u = OFFLINE_TEXT.units;
+  return `${Math.floor(m / 60)}${u.h} ${m % 60}${u.m}`;
 };
 
 /** Görevler paneli (Görev 17): 7 günlük giriş takvimi + 5 günlük görev. */
@@ -996,12 +997,12 @@ function OfflineModal({ s, scmd, shop }: Ctx) {
 }
 
 const TABS: { id: Tab; label: string; icon: NavIconId }[] = [
-  { id: 'battle', label: 'Savaş', icon: 'battle' },
-  { id: 'inventory', label: 'Envanter', icon: 'inventory' },
-  { id: 'skills', label: 'Yetenek', icon: 'skills' },
+  { id: 'battle', label: NAV_TEXT.battle, icon: 'battle' },
+  { id: 'inventory', label: NAV_TEXT.inventory, icon: 'inventory' },
+  { id: 'skills', label: NAV_TEXT.skills, icon: 'skills' },
   { id: 'quests', label: ECONOMY_TEXT.tab, icon: 'quests' },
   { id: 'shop', label: SHOP_TEXT.tab, icon: 'shop' },
-  { id: 'settings', label: 'Ayarlar', icon: 'settings' },
+  { id: 'settings', label: NAV_TEXT.settings, icon: 'settings' },
 ];
 
 function Nav({ s }: Ctx) {

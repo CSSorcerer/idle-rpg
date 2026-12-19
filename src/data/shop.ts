@@ -40,8 +40,8 @@ export const SHOP_RULES = {
 
 /** Mock fiyat etiketleri (gösterim; tahsil yok). */
 export const REAL_PRICE_LABEL: Record<RealProductId, string> = {
-  membership: '₺49,99',
-  starter: '₺29,99',
+  membership: '$4.99',
+  starter: '$2.99',
 };
 
 /**

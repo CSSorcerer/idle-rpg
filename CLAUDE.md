@@ -19,6 +19,7 @@ Proje: Dark Fantasy 3D Idle RPG (Three.js + TypeScript + Vite, Android hedefli, 
 - `src/sim/` **Three.js import etmez**. Saf TS, deterministik, birim testli. Çevrimdışı hesap da buradaki formülleri kullanır.
 - Render katmanı sim'i okur, sim'e yazmaz. İletişim `core/EventBus` üzerinden.
 - Oyun içeriği (eşya, düşman, bölge, yetenek) `src/data/` altında veri olarak; kodda sabit sayı gömme.
+- **Oyun dili İngilizce.** Oyuncuya görünen her metin İngilizce ve `src/data/` (çoğu `data/ui.ts`) içinde; UI koduna metin gömme. Yorumlar/belgeler Türkçe kalabilir.
 - Update döngüsünde `new Vector3()` vb. tahsis yok; modül düzeyinde geçici nesneler kullan.
 - Her yeni üreteç ART_ASSETS.md tablosuna eklenir.
 
